@@ -11,10 +11,13 @@ use std::path::PathBuf;
 use crate::uextras::dir_prefix;
 
 // [spec:cg3:req:embed.include-resolver]
-/// What reads the files a grammar's `INCLUDE`s name.
+// [spec:cg3:req:embed.include-refusal]
+/// What reads the files a grammar's `INCLUDE`s name, and so decides which
+/// files a grammar can read.
 pub trait IncludeResolver {
     /// The file an `INCLUDE` in the source called `includer` names as `name`,
-    /// as the grammar writes it.
+    /// as the grammar writes it. An error, a refusal included, stops the parse
+    /// with an error naming the include and the line it is on.
     fn read(&self, name: &str, includer: &str) -> Result<Included, UnreadableInclude>;
 
     /// What makes the source called `name` the file it is, so that a file
@@ -32,9 +35,11 @@ pub struct Included {
     pub bytes: Vec<u8>,
 }
 
-/// An `INCLUDE` whose file could not be read: where it was looked for, and why
-/// it is not there. The parse fails with it as vislcg3 does.
-#[derive(Debug)]
+/// An `INCLUDE` whose file could not be read, or which the resolver refuses:
+/// where it was looked for, and why it is not given. The parse fails with it
+/// as vislcg3 does.
+#[derive(Debug, thiserror::Error)]
+#[error("`{path}`: {source}")]
 pub struct UnreadableInclude {
     pub path: String,
     pub source: std::io::Error,
@@ -44,6 +49,10 @@ pub struct UnreadableInclude {
 /// Reads an `INCLUDE`d file from the filesystem as vislcg3 does: a leading `~`
 /// is the home directory, and a relative name is found beside the source that
 /// includes it, else in the working directory.
+///
+/// It reads any file the process can: an absolute name, a `~` or a `..` reach
+/// outside the grammar's directory. A host compiling a grammar it did not
+/// write gives the parse a resolver that serves only the host's own files.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FileResolver;
 

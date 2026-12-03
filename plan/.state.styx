@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-11T11:31:28.636283Z
+last_sync_at 2026-12-03T09:53:08.469356Z
 
 rule_versions (
     {id cg-comp.end-program-fn, version 3}
@@ -31,6 +31,7 @@ rule_versions (
     {id embed.cli-runs-through, version 1}
     {id embed.convert, version 0}
     {id embed.grammar-options, version 0}
+    {id embed.include-refusal, version 0}
     {id embed.include-resolver, version 0}
     {id embed.info, version 0}
     {id embed.load, version 0}
@@ -121,6 +122,25 @@ rule_versions (
     {id robustness.terminates, version 0}
     {id scoped-stack.cg3.scoped-stack.proxy.operator-fn, version 0}
     {id scoped-stack.cg3.scoped-stack.proxy.proxy-fn, version 0}
+    {id swift.apply, version 0}
+    {id swift.compile, version 0}
+    {id swift.compile-errors, version 0}
+    {id swift.compile-includes, version 0}
+    {id swift.compile-parity, version 0}
+    {id swift.concurrency, version 0}
+    {id swift.errors, version 0}
+    {id swift.external, version 0}
+    {id swift.grammar-load, version 0}
+    {id swift.linking, version 0}
+    {id swift.load-options, version 0}
+    {id swift.logging, version 0}
+    {id swift.one-library, version 0}
+    {id swift.package, version 0}
+    {id swift.parity, version 0}
+    {id swift.platforms, version 0}
+    {id swift.read-only-core, version 0}
+    {id swift.surface, version 0}
+    {id swift.tools, version 0}
     {id tag-regex.engine, version 0}
     {id tag-regex.icu-translation, version 1}
     {id tag-regex.silent-divergence, version 0}
@@ -163,6 +183,7 @@ derived_priorities (
     {id grammar-phases.parser-trait, priority 0, derived_at 2026-09-25T12:37:31.315056Z}
     {id grammar-phases.split-reindex, priority 0, derived_at 2026-09-25T17:42:16.830243Z}
     {id idioms.load-options, priority 3, derived_at 2026-11-11T11:28:16.925413Z}
+    {id include-refusal, priority 2, derived_at 2026-12-03T09:53:08.469356Z}
     {id issue-2-main-rule-repin, priority 3, derived_at 2026-08-10T10:24:24.995876Z}
     {id issue-2-version-banner.impl, priority 2, derived_at 2026-08-10T10:24:24.995876Z}
     {id issue-2-version-banner.spec, priority 1, derived_at 2026-08-10T10:24:24.995876Z}
@@ -195,6 +216,12 @@ derived_priorities (
     {id python.text-grammar, priority 1, derived_at 2026-11-11T11:28:16.925413Z}
     {id relabel-tags-and-order, priority 0, derived_at 2026-10-29T14:05:48.252065Z}
     {id release-0-5-0, priority 0, derived_at 2026-11-11T11:28:16.925413Z}
+    {id swift-package.build, priority 2, derived_at 2026-12-03T09:53:08.469356Z}
+    {id swift-package.compile, priority 2, derived_at 2026-12-03T09:53:08.469356Z}
+    {id swift-package.parity, priority 3, derived_at 2026-12-03T09:53:08.469356Z}
+    {id swift-package.release, priority 3, derived_at 2026-12-03T09:53:08.469356Z}
+    {id swift-package.runtime, priority 1, derived_at 2026-12-03T09:53:08.469356Z}
+    {id swift-package.spec, priority 0, derived_at 2026-12-03T09:53:08.469356Z}
     {id test-paths-with-spaces, priority 0, derived_at 2026-11-05T22:35:35.691859Z}
     {id tool-surface.convert, priority 1, derived_at 2026-11-11T11:31:28.636283Z}
     {id tool-surface.includes, priority 1, derived_at 2026-11-11T11:31:28.636283Z}
@@ -523,6 +550,17 @@ impl_evidence (
         {impl_name target-impl, rule embed.load-options}
         {impl_name target-impl, rule python.load-options}
         {impl_name target-impl, rule wasm.load-options}
+    ), rule_versions_seen (
+        {id embed.load-options, version 0}
+        {id python.load-options, version 0}
+        {id wasm.load-options, version 0}
+    )}
+    {id include-refusal, covered_rules (
+        embed.include-refusal
+    ), covered_claims (
+        {impl_name target-impl, rule embed.include-refusal}
+    ), rule_versions_seen (
+        {id embed.include-refusal, version 0}
     )}
     {id issue-2-main-rule-repin, covered_rules (
         main.main-fn
@@ -552,7 +590,6 @@ impl_evidence (
         wasm.handle-lifetime
         wasm.init
         wasm.logging
-        wasm.module
         wasm.typed-surface
     ), covered_claims (
         {impl_name js-impl, rule wasm.errors}
@@ -560,11 +597,9 @@ impl_evidence (
         {impl_name js-impl, rule wasm.handle-lifetime}
         {impl_name js-impl, rule wasm.init}
         {impl_name js-impl, rule wasm.logging}
-        {impl_name js-impl, rule wasm.module}
         {impl_name js-impl, rule wasm.typed-surface}
         {impl_name target-impl, rule wasm.errors}
         {impl_name target-impl, rule wasm.grammar-load}
-        {impl_name target-impl, rule wasm.module}
     ), rule_versions_seen (
         {id wasm.errors, version 1}
         {id wasm.grammar-load, version 1}
@@ -766,8 +801,202 @@ impl_evidence (
         {impl_name target-impl, rule diagnostics.sidecar}
         {impl_name target-impl, rule diagnostics.sidecar-identity}
     ), rule_versions_seen (
-        {id diagnostics.sidecar, version 0}
+        {id diagnostics.sidecar, version 1}
         {id diagnostics.sidecar-identity, version 0}
+    )}
+    {id swift-package.build, covered_rules (
+        swift.linking
+        swift.package
+        swift.platforms
+        swift.read-only-core
+    ), covered_claims (
+        {impl_name swift-impl, rule swift.linking}
+        {impl_name swift-impl, rule swift.package}
+        {impl_name swift-impl, rule swift.platforms}
+        {impl_name swift-impl, rule swift.read-only-core}
+    ), rule_versions_seen (
+        {id swift.linking, version 0}
+        {id swift.package, version 0}
+        {id swift.platforms, version 0}
+        {id swift.read-only-core, version 0}
+    )}
+    {id swift-package.compile, covered_rules (
+        swift.compile
+        swift.compile-errors
+        swift.compile-includes
+    ), covered_claims (
+        {impl_name swift-impl, rule swift.compile}
+        {impl_name swift-impl, rule swift.compile-errors}
+        {impl_name swift-impl, rule swift.compile-includes}
+        {impl_name target-impl, rule swift.compile}
+        {impl_name target-impl, rule swift.compile-errors}
+        {impl_name target-impl, rule swift.compile-includes}
+    ), rule_versions_seen (
+        {id swift.compile, version 0}
+        {id swift.compile-errors, version 0}
+        {id swift.compile-includes, version 0}
+    )}
+    {id swift-package.parity, covered_rules (
+        swift.compile-parity
+        swift.parity
+    ), covered_claims (
+        {impl_name swift-impl, rule swift.compile-parity}
+        {impl_name swift-impl, rule swift.parity}
+    ), rule_versions_seen (
+        {id swift.compile-parity, version 0}
+        {id swift.parity, version 0}
+    )}
+    {id swift-package.runtime, covered_rules (
+        swift.apply
+        swift.concurrency
+        swift.errors
+        swift.external
+        swift.grammar-load
+        swift.load-options
+        swift.logging
+        swift.one-library
+        swift.surface
+        swift.tools
+    ), covered_claims (
+        {impl_name swift-impl, rule swift.apply}
+        {impl_name swift-impl, rule swift.concurrency}
+        {impl_name swift-impl, rule swift.errors}
+        {impl_name swift-impl, rule swift.grammar-load}
+        {impl_name swift-impl, rule swift.load-options}
+        {impl_name swift-impl, rule swift.logging}
+        {impl_name swift-impl, rule swift.surface}
+        {impl_name swift-impl, rule swift.tools}
+        {impl_name target-impl, rule swift.apply}
+        {impl_name target-impl, rule swift.concurrency}
+        {impl_name target-impl, rule swift.errors}
+        {impl_name target-impl, rule swift.external}
+        {impl_name target-impl, rule swift.grammar-load}
+        {impl_name target-impl, rule swift.load-options}
+        {impl_name target-impl, rule swift.logging}
+        {impl_name target-impl, rule swift.one-library}
+        {impl_name target-impl, rule swift.tools}
+    ), rule_versions_seen (
+        {id swift.apply, version 0}
+        {id swift.concurrency, version 0}
+        {id swift.errors, version 0}
+        {id swift.external, version 0}
+        {id swift.grammar-load, version 0}
+        {id swift.load-options, version 0}
+        {id swift.logging, version 0}
+        {id swift.one-library, version 0}
+        {id swift.surface, version 0}
+        {id swift.tools, version 0}
+    )}
+    {id tool-surface.convert, covered_rules (
+        embed.convert
+    ), covered_claims (
+        {impl_name target-impl, rule embed.convert}
+    ), rule_versions_seen (
+        {id embed.convert, version 0}
+    )}
+    {id tool-surface.includes, covered_rules (
+        embed.include-resolver
+    ), covered_claims (
+        {impl_name target-impl, rule embed.include-resolver}
+    ), rule_versions_seen (
+        {id embed.include-resolver, version 0}
+    )}
+    {id tool-surface.mwesplit, covered_rules (
+        embed.mwesplit
+    ), covered_claims (
+        {impl_name target-impl, rule embed.mwesplit}
+    ), rule_versions_seen (
+        {id embed.mwesplit, version 0}
+    )}
+    {id tool-surface.proc, covered_rules (
+        embed.proc
+    ), covered_claims (
+        {impl_name target-impl, rule embed.proc}
+    ), rule_versions_seen (
+        {id embed.proc, version 0}
+    )}
+    {id tool-surface.python, covered_rules (
+        python.includes
+        python.tools
+        python.write
+    ), covered_claims (
+        {impl_name target-impl, rule python.includes}
+        {impl_name target-impl, rule python.tools}
+        {impl_name target-impl, rule python.write}
+    ), rule_versions_seen (
+        {id python.includes, version 0}
+        {id python.tools, version 0}
+        {id python.write, version 0}
+    )}
+    {id tool-surface.python-parity, covered_rules (
+        python.tools-parity
+        python.write-parity
+    ), covered_claims (
+        {impl_name target-impl, rule python.tools-parity}
+        {impl_name target-impl, rule python.write-parity}
+    ), rule_versions_seen (
+        {id python.tools-parity, version 0}
+        {id python.write-parity, version 0}
+    )}
+    {id tool-surface.relabel, covered_rules (
+        embed.relabel
+    ), covered_claims (
+        {impl_name target-impl, rule embed.relabel}
+    ), rule_versions_seen (
+        {id embed.relabel, version 0}
+    )}
+    {id tool-surface.wasm-compile, covered_rules (
+        wasm.compile
+        wasm.compile-errors
+        wasm.compile-includes
+        wasm.module
+        wasm.read-only-core
+    ), covered_claims (
+        {impl_name js-impl, rule wasm.compile}
+        {impl_name js-impl, rule wasm.compile-errors}
+        {impl_name js-impl, rule wasm.compile-includes}
+        {impl_name js-impl, rule wasm.module}
+        {impl_name js-impl, rule wasm.read-only-core}
+        {impl_name target-impl, rule wasm.compile}
+        {impl_name target-impl, rule wasm.compile-errors}
+        {impl_name target-impl, rule wasm.compile-includes}
+        {impl_name target-impl, rule wasm.module}
+        {impl_name target-impl, rule wasm.read-only-core}
+    ), rule_versions_seen (
+        {id wasm.compile, version 0}
+        {id wasm.compile-errors, version 0}
+        {id wasm.compile-includes, version 0}
+        {id wasm.module, version 3}
+        {id wasm.read-only-core, version 0}
+    )}
+    {id tool-surface.wasm-parity, covered_rules (
+        wasm.compile-parity
+    ), covered_claims (
+        {impl_name js-impl, rule wasm.compile-parity}
+        {impl_name target-impl, rule wasm.compile-parity}
+    ), rule_versions_seen (
+        {id wasm.compile-parity, version 0}
+    )}
+    {id tool-surface.wasm-tools, covered_rules (
+        wasm.tools
+    ), covered_claims (
+        {impl_name js-impl, rule wasm.tools}
+        {impl_name target-impl, rule wasm.tools}
+    ), rule_versions_seen (
+        {id wasm.tools, version 0}
+    )}
+    {id tool-surface.writers, covered_rules (
+        embed.cli-compiles-through
+        embed.write-binary
+        embed.write-text
+    ), covered_claims (
+        {impl_name target-impl, rule embed.cli-compiles-through}
+        {impl_name target-impl, rule embed.write-binary}
+        {impl_name target-impl, rule embed.write-text}
+    ), rule_versions_seen (
+        {id embed.cli-compiles-through, version 0}
+        {id embed.write-binary, version 0}
+        {id embed.write-text, version 0}
     )}
     {id unsafe-zero, covered_rules (
         grammar-applicator.cg3.unif-key
@@ -946,145 +1175,5 @@ impl_evidence (
         {id flat-unordered-set.cg3.flat-unordered-set.hash-value-sz-fn, version 1}
         {id wasm.library-builds, version 0}
         {id wasm.width-independent, version 0}
-    )}
-    {id tool-surface.writers, covered_rules (
-        embed.cli-compiles-through
-        embed.write-binary
-        embed.write-text
-    ), covered_claims (
-        {impl_name target-impl, rule embed.cli-compiles-through}
-        {impl_name target-impl, rule embed.write-binary}
-        {impl_name target-impl, rule embed.write-text}
-    )}
-    {id tool-surface.convert, covered_rules (
-        embed.convert
-    ), covered_claims (
-        {impl_name target-impl, rule embed.convert}
-    )}
-    {id tool-surface.includes, covered_rules (
-        embed.include-resolver
-    ), covered_claims (
-        {impl_name target-impl, rule embed.include-resolver}
-    )}
-    {id tool-surface.mwesplit, covered_rules (
-        embed.mwesplit
-    ), covered_claims (
-        {impl_name target-impl, rule embed.mwesplit}
-    )}
-    {id tool-surface.proc, covered_rules (
-        embed.proc
-    ), covered_claims (
-        {impl_name target-impl, rule embed.proc}
-    )}
-    {id tool-surface.relabel, covered_rules (
-        embed.relabel
-    ), covered_claims (
-        {impl_name target-impl, rule embed.relabel}
-    )}
-    {id tool-surface.wasm-tools, covered_rules (
-        wasm.tools
-    ), covered_claims (
-        {impl_name js-impl, rule wasm.tools}
-        {impl_name target-impl, rule wasm.tools}
-    )}
-    {id tool-surface.wasm-compile, covered_rules (
-        wasm.compile
-        wasm.compile-errors
-        wasm.compile-includes
-        wasm.module
-        wasm.read-only-core
-    ), covered_claims (
-        {impl_name js-impl, rule wasm.compile}
-        {impl_name js-impl, rule wasm.compile-errors}
-        {impl_name js-impl, rule wasm.compile-includes}
-        {impl_name js-impl, rule wasm.module}
-        {impl_name js-impl, rule wasm.read-only-core}
-        {impl_name target-impl, rule wasm.compile}
-        {impl_name target-impl, rule wasm.compile-errors}
-        {impl_name target-impl, rule wasm.compile-includes}
-        {impl_name target-impl, rule wasm.module}
-        {impl_name target-impl, rule wasm.read-only-core}
-    )}
-    {id tool-surface.wasm-parity, covered_rules (
-        wasm.compile-parity
-    ), covered_claims (
-        {impl_name js-impl, rule wasm.compile-parity}
-        {impl_name target-impl, rule wasm.compile-parity}
-    )}
-    {id tool-surface.python, covered_rules (
-        python.includes
-        python.tools
-        python.write
-    ), covered_claims (
-        {impl_name target-impl, rule python.includes}
-        {impl_name target-impl, rule python.tools}
-        {impl_name target-impl, rule python.write}
-    )}
-    {id tool-surface.python-parity, covered_rules (
-        python.tools-parity
-        python.write-parity
-    ), covered_claims (
-        {impl_name target-impl, rule python.tools-parity}
-        {impl_name target-impl, rule python.write-parity}
-    )}
-    {id swift-package.runtime, covered_rules (
-        swift.apply
-        swift.concurrency
-        swift.errors
-        swift.external
-        swift.grammar-load
-        swift.load-options
-        swift.logging
-        swift.one-library
-        swift.surface
-        swift.tools
-    ), covered_claims (
-        {impl_name swift-impl, rule swift.apply}
-        {impl_name swift-impl, rule swift.concurrency}
-        {impl_name swift-impl, rule swift.errors}
-        {impl_name swift-impl, rule swift.grammar-load}
-        {impl_name swift-impl, rule swift.load-options}
-        {impl_name swift-impl, rule swift.logging}
-        {impl_name swift-impl, rule swift.surface}
-        {impl_name swift-impl, rule swift.tools}
-        {impl_name target-impl, rule swift.apply}
-        {impl_name target-impl, rule swift.concurrency}
-        {impl_name target-impl, rule swift.errors}
-        {impl_name target-impl, rule swift.external}
-        {impl_name target-impl, rule swift.grammar-load}
-        {impl_name target-impl, rule swift.load-options}
-        {impl_name target-impl, rule swift.logging}
-        {impl_name target-impl, rule swift.one-library}
-        {impl_name target-impl, rule swift.tools}
-    )}
-    {id swift-package.compile, covered_rules (
-        swift.compile
-        swift.compile-errors
-        swift.compile-includes
-    ), covered_claims (
-        {impl_name swift-impl, rule swift.compile}
-        {impl_name swift-impl, rule swift.compile-errors}
-        {impl_name swift-impl, rule swift.compile-includes}
-        {impl_name target-impl, rule swift.compile}
-        {impl_name target-impl, rule swift.compile-errors}
-        {impl_name target-impl, rule swift.compile-includes}
-    )}
-    {id swift-package.build, covered_rules (
-        swift.linking
-        swift.package
-        swift.platforms
-        swift.read-only-core
-    ), covered_claims (
-        {impl_name swift-impl, rule swift.linking}
-        {impl_name swift-impl, rule swift.package}
-        {impl_name swift-impl, rule swift.platforms}
-        {impl_name swift-impl, rule swift.read-only-core}
-    )}
-    {id swift-package.parity, covered_rules (
-        swift.compile-parity
-        swift.parity
-    ), covered_claims (
-        {impl_name swift-impl, rule swift.compile-parity}
-        {impl_name swift-impl, rule swift.parity}
     )}
 )

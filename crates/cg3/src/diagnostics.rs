@@ -130,7 +130,7 @@ fn marked(kind: &crate::error::ParseErrorKind) -> &'static str {
         | K::SetContentCollision
         | K::TemplateCycle { .. } => "this definition",
         K::EmptyNumericBranch => "this branch",
-        K::IncludeUnreadable { .. } | K::IncludeCycle { .. } => "this directive",
+        K::IncludeUnreadable { .. } | K::IncludeCycle { .. } => "this include",
         // Marked on the whole rule: the tag that failed came off the running
         // stream, or the rule met input it cannot be applied to, so the only
         // thing in the grammar to point at is the rule that asked for it

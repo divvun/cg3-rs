@@ -16,6 +16,7 @@
 
 use crate::process::ProcessError;
 use crate::tag_regex::TagRegexError;
+use crate::textual_parser::includes::UnreadableInclude;
 
 // [spec:cg3:req:diagnostics.source-retained]
 /// One grammar source a parse read, retained so a failure in it can be quoted.
@@ -109,12 +110,18 @@ pub enum ParseErrorKind {
         #[source]
         cause: ReservedNumber,
     },
-    /// An `#include` whose file could not be read.
-    #[error("cannot read included grammar `{path}` ({source}) - bailing out")]
+    /// An `INCLUDE` whose file the resolver did not give: one it could not
+    /// read, or one it refused.
+    #[error(
+        "cannot read included grammar `{name}`{} - bailing out",
+        why_unread(.name, .unreadable)
+    )]
     IncludeUnreadable {
-        path: String,
+        /// The name as the grammar writes it.
+        name: String,
+        /// The resolver's error, boxed to keep every [`ParseError`] small.
         #[source]
-        source: std::io::Error,
+        unreadable: Box<UnreadableInclude>,
     },
     /// Nothing to parse.
     #[error("input is empty - cannot continue")]
@@ -351,6 +358,15 @@ impl ReservedNumber {
 /// stays readable instead of collapsing to a count.
 fn indented(items: &[impl std::fmt::Display]) -> String {
     items.iter().map(|e| format!("\n  {e}")).collect()
+}
+
+fn why_unread(name: &str, unreadable: &UnreadableInclude) -> String {
+    let UnreadableInclude { path, source } = unreadable;
+    if name == path {
+        format!(" ({source})")
+    } else {
+        format!(", looked for at `{path}` ({source})")
+    }
 }
 
 /// A grammar that would not load, or would not be written back out.

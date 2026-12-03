@@ -347,16 +347,16 @@ impl TextualParser {
         }
 
         // [spec:cg3:req:embed.include-resolver]
+        // [spec:cg3:req:embed.include-refusal]
         let included = match self.include_resolver.read(&incname, fname) {
             Ok(included) => included,
             Err(unreadable) => {
-                return Err(self.parse_error_at(
-                    String::new(),
-                    crate::error::ParseErrorKind::IncludeUnreadable {
-                        path: unreadable.path,
-                        source: unreadable.source,
-                    },
-                ));
+                let mut err = self.error_near(name_at);
+                err.kind = crate::error::ParseErrorKind::IncludeUnreadable {
+                    name: incname,
+                    unreadable: Box::new(unreadable),
+                };
+                return Err(err);
             }
         };
         let abspath = included.name;
@@ -687,7 +687,10 @@ impl TextualParser {
                 }
                 self.grammar.lines += skipln_chars(buf, &mut pos);
             }
-            if self.parse_end_break {
+            // [spec:cg3:req:embed.include-refusal]
+            // A fatal error in an included source ends this one too, as the
+            // C++ ended the process at it.
+            if self.parse_end_break || self.stopped() {
                 break;
             }
         }
@@ -732,6 +735,12 @@ impl TextualParser {
 
         // 5. Parse the grammar text.
         self.parse_source(gi)?;
+        // [spec:cg3:req:embed.include-refusal]
+        // What follows checks a grammar read to its end. In one the parse
+        // stopped part-way it would report only what was never read.
+        if self.stopped() {
+            return Ok(());
+        }
 
         // 6. END anchor at the last rule number.
         let end_at = ui32(self.grammar.rule_by_number.capacity().wrapping_sub(1));

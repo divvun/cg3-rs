@@ -766,6 +766,14 @@ impl TextualParser {
         self.errors.len()
     }
 
+    // [spec:cg3:req:embed.include-refusal]
+    /// Whether the parse met an error it cannot go on from, in the source it is
+    /// reading or in one that source included. Nothing is read after such an
+    /// error, so it is the last one recorded.
+    pub(crate) fn stopped(&self) -> bool {
+        self.errors.last().is_some_and(|e| e.kind.is_fatal())
+    }
+
     /// Take the accumulated errors, leaving the parser empty.
     pub(crate) fn take_errors(&mut self) -> Vec<crate::error::ParseError> {
         std::mem::take(&mut self.errors)

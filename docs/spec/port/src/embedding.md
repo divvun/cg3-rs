@@ -90,6 +90,21 @@ grammar keeps, and `--prefix` decides which tags `finish` marks as mappings.
 > A grammar loaded from text MUST keep the text of every source it parsed, so
 > an error that quotes the grammar never reads a file again.
 
+The default resolver reads whatever file a name reaches, as vislcg3 does, so a
+grammar compiled with it can read any file the process can. A host compiling a
+grammar it did not write, such as one shipped in a language bundle, supplies a
+resolver that serves only its own files and refuses every other name.
+
+> [spec:cg3:req:embed.include-refusal]
+> A resolver MAY refuse a name it will not serve, such as an absolute name, one
+> starting with `~`, or one whose `..` reaches above the sources it holds, by
+> returning an error in place of a file. Whatever error a resolver returns, at
+> whatever depth of `INCLUDE`s, MUST fail the parse with a grammar error that
+> names the include as the grammar writes it, the source that includes it and
+> the line of the `INCLUDE`. The parse MUST stop there, as vislcg3 stops: nothing
+> after the `INCLUDE` is read, in that source or in any source that includes
+> it, so the resolver's error is the last error the parse reports.
+
 ## Writing a grammar
 
 The writers in the C++ change the grammar they write: the textual writer names

@@ -466,8 +466,10 @@ fn include_files() -> cg3::embed::MemoryResolver {
 
 /// A grammar whose includes are held in memory compiles and runs as it does
 /// from its files, with each include named as vislcg3 names it beside the
-/// grammar; an include the files do not hold fails the parse naming it.
+/// grammar; an include the files do not hold fails the parse naming it as the
+/// grammar writes it and where it was looked for.
 // [spec:cg3:req:embed.include-resolver/test]
+// [spec:cg3:req:embed.include-refusal/test]
 #[test]
 fn includes_resolve_from_files_held_in_memory() {
     let path = corpus("T_Include").join("grammar.cg3");
@@ -516,8 +518,16 @@ fn includes_resolve_from_files_held_in_memory() {
         panic!("a parse failure, not {refused}");
     };
     assert!(
-        matches!(&errors[0].kind, cg3::error::ParseErrorKind::IncludeUnreadable { path, .. } if path == "./rules.cg3"),
+        matches!(&errors[0].kind, cg3::error::ParseErrorKind::IncludeUnreadable { name, unreadable }
+            if name == "rules.cg3" && unreadable.path == "./rules.cg3"),
         "{errors:?}"
+    );
+    assert!(
+        errors[0]
+            .to_string()
+            .contains("`rules.cg3`, looked for at `./rules.cg3`"),
+        "{}",
+        errors[0]
     );
 }
 
@@ -551,6 +561,236 @@ fn a_runtime_failure_quotes_the_kept_sources() {
             .iter()
             .any(|s| s.name == "lists.cg3" && s.text == lists)
     );
+}
+
+/// The names a [`Bundle`] was asked for, each with the source that asked.
+type Asked = std::rc::Rc<std::cell::RefCell<Vec<(String, String)>>>;
+
+/// A host's resolver over the files of a language bundle: a name is found
+/// beside the source that includes it, and an absolute name, a `~` and a `..`
+/// that climbs out of the bundle are refused.
+struct Bundle {
+    files: Vec<(String, String)>,
+    asked: Asked,
+}
+
+impl Bundle {
+    fn new(files: &[(&str, &str)]) -> Bundle {
+        Bundle {
+            files: files
+                .iter()
+                .map(|&(name, text)| (name.to_owned(), text.to_owned()))
+                .collect(),
+            asked: Asked::default(),
+        }
+    }
+}
+
+impl cg3::embed::IncludeResolver for Bundle {
+    fn read(
+        &self,
+        name: &str,
+        includer: &str,
+    ) -> Result<cg3::embed::Included, cg3::embed::UnreadableInclude> {
+        self.asked
+            .borrow_mut()
+            .push((name.to_owned(), includer.to_owned()));
+        let refused = || cg3::embed::UnreadableInclude {
+            path: name.to_owned(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "the name reaches outside the bundle",
+            ),
+        };
+        if name.starts_with('/') || name.starts_with('~') {
+            return Err(refused());
+        }
+        let mut parts: Vec<&str> = includer.split('/').collect();
+        parts.pop();
+        for part in name.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => {
+                    parts.pop().ok_or_else(refused)?;
+                }
+                part => parts.push(part),
+            }
+        }
+        let path = parts.join("/");
+        match self.files.iter().find(|(file, _)| *file == path) {
+            Some((_, text)) => Ok(cg3::embed::Included {
+                name: path,
+                bytes: text.clone().into_bytes(),
+            }),
+            None => Err(cg3::embed::UnreadableInclude {
+                path,
+                source: std::io::ErrorKind::NotFound.into(),
+            }),
+        }
+    }
+
+    fn identity(&self, name: &str) -> Option<PathBuf> {
+        Some(PathBuf::from(name))
+    }
+}
+
+const NOUN_AND_VERB: &[u8] = b"\"<word>\"\n\t\"word\" n\n\t\"word\" v\n";
+const NOUN: &str = "\"<word>\"\n\t\"word\" n\n";
+
+/// A caller's resolver is asked for every include, nested ones too, with the
+/// name the grammar writes and the name of the source that includes it, and
+/// the grammar is what it gives.
+// [spec:cg3:req:embed.include-resolver/test]
+#[test]
+fn a_callers_resolver_reads_every_include() {
+    let bundle = Bundle::new(&[
+        ("lists/nouns.cg3", "LIST N = n ;\nINCLUDE verbs.cg3 ;\n"),
+        ("lists/verbs.cg3", "LIST V = v ;\nINCLUDE ../rules.cg3 ;\n"),
+        ("rules.cg3", "SECTION\nREMOVE V IF (0 N) ;\n"),
+    ]);
+    let asked = Asked::clone(&bundle.asked);
+    let grammar = CompiledGrammar::from_text(
+        b"DELIMITERS = \"<$.>\" ;\nINCLUDE lists/nouns.cg3 ;\n",
+        "grammar.cg3",
+        bundle,
+        &LoadOptions::default(),
+    )
+    .unwrap();
+    let pair = |name: &str, includer: &str| (name.to_owned(), includer.to_owned());
+    assert_eq!(
+        *asked.borrow(),
+        [
+            pair("lists/nouns.cg3", "grammar.cg3"),
+            pair("verbs.cg3", "lists/nouns.cg3"),
+            pair("../rules.cg3", "lists/verbs.cg3"),
+        ]
+    );
+    let names: Vec<&str> = grammar
+        .core()
+        .sources
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "grammar.cg3",
+            "lists/nouns.cg3",
+            "lists/verbs.cg3",
+            "rules.cg3"
+        ]
+    );
+    let output = grammar.run(NOUN_AND_VERB, &RunOptions::default()).unwrap();
+    assert_eq!(String::from_utf8(output).unwrap(), NOUN);
+}
+
+/// A name the resolver refuses fails the parse with one error, naming the
+/// include as the grammar writes it, the source that includes it and the line
+/// of the `INCLUDE`, in the top-level source and in one it includes. Nothing
+/// after it is read: the next `INCLUDE` is never asked for, and the undefined
+/// set after it is never reported.
+// [spec:cg3:req:embed.include-refusal/test]
+#[test]
+fn a_refused_include_fails_naming_it() {
+    use cg3::error::{Cg3Error, GrammarError, ParseErrorKind};
+
+    for refused in ["/etc/passwd", "~/.profile", "../../outside.cg3"] {
+        let nested = format!("LIST N = n ;\n\nINCLUDE {refused} ;\nINCLUDE nouns.cg3 ;\n");
+        let bundle = Bundle::new(&[
+            ("lists/nouns.cg3", "LIST N = n ;\n"),
+            ("lists/refusing.cg3", &nested),
+        ]);
+        let top_level = format!(
+            "DELIMITERS = \"<$.>\" ;\nLIST N = n ;\nINCLUDE {refused} ;\n\
+             INCLUDE lists/nouns.cg3 ;\nSELECT Undefined ;\n"
+        );
+        let through_another = "DELIMITERS = \"<$.>\" ;\nINCLUDE lists/refusing.cg3 ;\n\
+                               INCLUDE lists/nouns.cg3 ;\nSELECT Undefined ;\n";
+        for (top, includer, line) in [
+            (top_level.as_str(), "grammar.cg3", 3),
+            (through_another, "lists/refusing.cg3", 3),
+        ] {
+            let bundle = Bundle {
+                files: bundle.files.clone(),
+                asked: Asked::default(),
+            };
+            let asked = Asked::clone(&bundle.asked);
+            let error = CompiledGrammar::from_text(
+                top.as_bytes(),
+                "grammar.cg3",
+                bundle,
+                &LoadOptions::default(),
+            )
+            .err()
+            .unwrap_or_else(|| panic!("{refused} is refused"));
+            let Cg3Error::Grammar(GrammarError::Parse { errors, sources }) = error else {
+                panic!("a parse failure, not {error}");
+            };
+            assert_eq!(errors.len(), 1, "{refused}: {errors:#?}");
+            let error = &errors[0];
+            assert!(
+                matches!(&error.kind, ParseErrorKind::IncludeUnreadable { name, unreadable }
+                    if name == refused
+                        && unreadable.source.kind() == std::io::ErrorKind::PermissionDenied),
+                "{error:?}"
+            );
+            assert_eq!(error.line, line, "{error:?}");
+            let span = error.span.as_ref().expect("placed on the include");
+            assert_eq!(sources[span.source].name, includer);
+            let shown = error.to_string();
+            assert!(
+                shown.contains(&format!("`{refused}`"))
+                    && shown.contains(&format!("on line {line}")),
+                "{shown}"
+            );
+            assert_eq!(
+                asked.borrow().last(),
+                Some(&(refused.to_owned(), includer.to_owned()))
+            );
+        }
+    }
+}
+
+/// The default resolver finds each include beside the file that includes it,
+/// at every depth, rather than beside the top-level grammar.
+// [spec:cg3:req:embed.include-resolver/test]
+#[test]
+fn the_default_resolver_reads_beside_each_including_file() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("include-beside-includer");
+    std::fs::create_dir_all(dir.join("lists")).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+    write(
+        "grammar.cg3",
+        "DELIMITERS = \"<$.>\" ;\nINCLUDE lists/sets.cg3 ;\nSECTION\nREMOVE V ;\n",
+    );
+    write("lists/sets.cg3", "INCLUDE verbs.cg3 ;\n");
+    write("lists/verbs.cg3", "LIST V = v ;\n");
+    // Found only by resolving `verbs.cg3` against the top-level grammar.
+    write("verbs.cg3", "LIST V = n ;\n");
+
+    let top = dir.join("grammar.cg3");
+    let grammar = CompiledGrammar::from_text(
+        &std::fs::read(&top).unwrap(),
+        top.to_str().unwrap(),
+        FileResolver,
+        &LoadOptions::default(),
+    )
+    .unwrap();
+    let names: Vec<&str> = grammar
+        .core()
+        .sources
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    assert_eq!(
+        names[1..],
+        [
+            dir.join("lists/sets.cg3").to_str().unwrap(),
+            dir.join("lists/verbs.cg3").to_str().unwrap(),
+        ]
+    );
+    let output = grammar.run(NOUN_AND_VERB, &RunOptions::default()).unwrap();
+    assert_eq!(String::from_utf8(output).unwrap(), NOUN);
 }
 
 /// `cg3::mwesplit` splits T_MweSplit's multi-word cohorts as its expected

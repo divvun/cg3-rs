@@ -4508,4 +4508,29 @@ children (
             }
         )
     }
+
+    {
+        id include-refusal
+        title "Let a host's include resolver refuse a name: whatever error the resolver returns, at any depth of INCLUDEs, fails the parse with one error naming the include as written, its includer and its line, and nothing after it is read"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:req:embed.include-refusal])
+        }
+        deps (tool-surface.includes)
+        log (
+            {
+                at 2026-12-03T09:33:54.563615Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-03T09:43:17.80894Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "Found while delivering, not fixed here. An include resolver closes only the INCLUDE route from a grammar to the host. An EXTERNAL rule still runs `sh -c` (cmd /C on Windows) on text the grammar supplies, at run time, through any run of the library (grammar_applicator/run_rules/dispatch.rs, process.rs Process::start), for a grammar loaded from text or from a .cg3b alike, and no RunOptions or LoadOptions field turns it off. A host running grammars it did not write, such as divvun-runtime with a language bundle's disambiguator, therefore still lets that grammar execute any command. Closing it needs its own rule and node: a run option, or a hook like the include resolver, that refuses or serves EXTERNAL commands. Also noted: CompiledGrammar::from_text takes `impl IncludeResolver + 'static`, because TextualParser boxes it, so a host resolver cannot borrow the host's state and holds an Arc or owned data instead."
+            }
+        )
+    }
 )
