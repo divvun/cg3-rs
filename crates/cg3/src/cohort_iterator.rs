@@ -562,9 +562,7 @@ impl DepDescendentIter {
             loop {
                 let mut added = false;
                 let mut to_add: Vec<CohortId> = Vec::new();
-                let len = self.m_descendents.len();
-                for i in 0..len {
-                    let cohort_inner = self.m_descendents[i];
+                for &cohort_inner in &self.m_descendents {
                     if cs_find(cohorts, windows, &seen, cohort_inner) != seen.len() {
                         continue;
                     }

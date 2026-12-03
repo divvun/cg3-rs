@@ -281,21 +281,35 @@ fn build_example(name: &str) -> PathBuf {
     let exe = std::env::current_exe().expect("current_exe");
     let is_release = exe.components().any(|c| c.as_os_str() == "release");
     let mut cmd = Command::new(option_env!("CARGO").unwrap_or("cargo"));
-    cmd.args(["build", "--quiet", "--package", "cg3", "--example", name]);
+    cmd.args([
+        "build",
+        "--quiet",
+        "--message-format=json",
+        "--package",
+        "cg3",
+        "--example",
+        name,
+    ]);
     if is_release {
         cmd.arg("--release");
     }
-    let status = cmd.status().expect("spawn cargo build --example");
-    assert!(status.success(), "building example {name} failed");
-    // Examples land beside the test binary: target/<profile>/examples/<name>,
-    // while the test binary is at target/<profile>/deps/<test>.
-    let mut p = exe;
-    p.pop(); // drop the test binary file name
-    if p.ends_with("deps") {
-        p.pop();
-    }
-    p.push("examples");
-    p.push(name);
+    let out = cmd.output().expect("spawn cargo build --example");
+    assert!(
+        out.status.success(),
+        "building example {name} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // Where an example lands relative to a test binary depends on the cargo
+    // version's build directory layout, so the path is the one cargo reports
+    // in the example's compiler-artifact message.
+    let executable = regex::Regex::new(r#""executable":"((?:[^"\\]|\\.)*)""#).unwrap();
+    let target = format!(r#""name":"{name}""#);
+    let p = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter(|line| line.contains(&target))
+        .find_map(|line| executable.captures(line).map(|c| c[1].replace(r"\\", r"\")))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| panic!("cargo reported no executable for example {name}"));
     assert!(p.is_file(), "example binary not found at {}", p.display());
     p
 }

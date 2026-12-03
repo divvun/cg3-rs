@@ -153,17 +153,13 @@ impl WindowStream {
         cohorts: &mut CohortRegistry,
         deps: &mut DepBookkeeping,
     ) {
-        // Index loops: `free_swindow` prunes the maps (via `cohorts`/`deps`) but
-        // never touches the `previous`/`next` lists themselves.
-        for i in 0..self.previous.len() {
-            let iter = self.previous[i];
+        for &iter in &self.previous {
             free_swindow(store, cohorts, deps, Some(iter));
         }
         let current = self.current;
         free_swindow(store, cohorts, deps, current);
         self.current = None; // C++ passes `current` by reference: nulled.
-        for i in 0..self.next.len() {
-            let iter = self.next[i];
+        for &iter in &self.next {
             free_swindow(store, cohorts, deps, Some(iter));
         }
     }

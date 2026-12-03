@@ -276,19 +276,33 @@ macro_rules! typed_id {
 }
 
 // --- Grammar-owned ids (static grammar objects) ---
-typed_id!(/// Index into `Grammar`'s tag arena (C++ `Tag*`).
-    TagId);
-typed_id!(/// Index into `Grammar`'s set arena (C++ `Set*`).
-    SetId);
-typed_id!(/// Index into `Grammar`'s rule arena (C++ `Rule*`).
-    RuleId);
-typed_id!(/// Index into `Grammar`'s contextual-test arena (C++ `ContextualTest*`).
-    CtxId);
+typed_id!(
+    /// Index into `Grammar`'s tag arena (C++ `Tag*`).
+    TagId
+);
+typed_id!(
+    /// Index into `Grammar`'s set arena (C++ `Set*`).
+    SetId
+);
+typed_id!(
+    /// Index into `Grammar`'s rule arena (C++ `Rule*`).
+    RuleId
+);
+typed_id!(
+    /// Index into `Grammar`'s contextual-test arena (C++ `ContextualTest*`).
+    CtxId
+);
 
 // --- Runtime-owned ids (pooled during application) ---
-typed_id!(/// Index into the runtime cohort arena (C++ `Cohort*`).
-    CohortId);
-typed_id!(/// Index into the runtime reading arena (C++ `Reading*`).
-    ReadingId);
-typed_id!(/// Index into the runtime single-window arena (C++ `SingleWindow*`).
-    SwId);
+typed_id!(
+    /// Index into the runtime cohort arena (C++ `Cohort*`).
+    CohortId
+);
+typed_id!(
+    /// Index into the runtime reading arena (C++ `Reading*`).
+    ReadingId
+);
+typed_id!(
+    /// Index into the runtime single-window arena (C++ `SingleWindow*`).
+    SwId
+);

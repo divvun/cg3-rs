@@ -185,13 +185,14 @@ impl crate::grammar_applicator::Engine<'_> {
             sw: current,
             rule: rsit,
         };
-        let mut csi: Vec<usize> = Vec::new();
-        for i in 0..self.scratch.cohortsets.len() {
-            if self.scratch.cohortsets[i] != r_ref {
-                continue;
-            }
-            csi.push(i);
-        }
+        let csi: Vec<usize> = self
+            .scratch
+            .cohortsets
+            .iter()
+            .enumerate()
+            .filter(|&(_, cs)| *cs == r_ref)
+            .map(|(i, _)| i)
+            .collect();
 
         if !csi.is_empty() {
             // Snapshot capacity, then split the active iterators into "parked at
