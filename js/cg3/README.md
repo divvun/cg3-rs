@@ -237,6 +237,11 @@ node js/test/run.mjs --require-all
 The build needs the `wasm32-unknown-unknown` target, the `wasm-bindgen` CLI
 at the version `crates/cg3-wasm` pins, `wasm-opt` and `npx`.
 
+`node js/build.mjs --read-only-core` builds only the two modules, into
+`target/js-check`, and checks that the main one links neither the textual
+parser nor a grammar writer. It needs no `wasm-opt` or `npx`, and `nplan check`
+runs it.
+
 The package's version is the one `crates/cg3-wasm/Cargo.toml` and
 `js/cg3/package.json` both carry. A `wasm/v<version>` tag naming it releases
 the package to npm.

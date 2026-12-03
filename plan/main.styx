@@ -4627,4 +4627,34 @@ children (
             }
         )
     }
+
+    {
+        id wasm-read-only-core-check
+        title "Run js/build.mjs's read-only-core check under nplan check: a wasm platform's check builds both wasm modules for release and fails when the main module links the textual parser or a grammar writer, so a regression like 86c563f7 cannot land unnoticed again"
+        kind @ci
+        deps (wasm-core-include-error)
+        sealed true
+        log (
+            {
+                at 2026-12-03T11:30:13.293329Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-03T11:34:20.530923Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "The check is a new wasm platform in .config/nplan/config.styx, read-only-core, run as `js/check.sh read-only-core`, which runs `node js/build.mjs --read-only-core`. That mode builds both modules for release (the wasm-release profile, as the package is built: a dev build links more and would not show what the package links), runs wasm-bindgen into target/js-check so js/cg3 keeps what the last full build wrote, and runs assertReadOnlyCore. It needs only cargo and the wasm-bindgen CLI, not wasm-opt or npx. Its files are everything the two modules and build.mjs are built from, crates/cg3/src and Cargo.lock among them, since a change there is what broke the check in 86c563f7. Timing on this machine, under load: a full `node js/build.mjs` 29 s; the check 10 to 19 s after a change to crates/cg3, under a second when nothing changed. That is inside the 60 s commit budget but not something to pay on every commit, so it sits with the repository's other slower checks (swift test, python test): an nplan check platform whose stamp a commit finds witnessed. Checked by hand: with 695303b8's source changes reverted, the check fails with \"the main module links the textual grammar parser: <cg3::textual_parser::includes::UnreadableInclude as core::error::Error>::source\"."
+            }
+
+            {
+                at 2026-12-03T11:34:20.767221Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

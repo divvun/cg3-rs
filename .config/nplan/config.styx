@@ -52,6 +52,25 @@ platforms (
         }
     }
 
+    // The module behind @divvun/cg3 must link neither the textual parser nor
+    // the grammar writers (wasm.read-only-core). Only a release build of the
+    // wasm modules shows what they link, so the check builds both: 10 to 20
+    // seconds after a change to crates/cg3, and minutes from a cold target
+    // directory. Run nplan check before committing a change to these files,
+    // as for the Swift checks, and the commit finds the check witnessed.
+    // The globs are everything the two modules and the check are built from.
+    // crates/cg3 is among them: a change there, such as a type the run path
+    // names moving into the parser, is what breaks the check.
+    {
+        platform wasm
+        files (Cargo.toml Cargo.lock .cargo/config.toml crates/cg3/Cargo.toml crates/cg3/src/** crates/cg3-wasm/Cargo.toml crates/cg3-wasm/src/** crates/cg3-wasm-compile/Cargo.toml crates/cg3-wasm-compile/src/** crates/cg3-wasm-shared/Cargo.toml crates/cg3-wasm-shared/src/** js/check.sh js/build.mjs js/test/declarations.ts js/test/read-only-core.ts js/test/fixtures.mjs js/test/parity-fixtures.mjs js/test/tool-fixtures.mjs)
+        checks {
+            read-only-core {
+                cmd "js/check.sh read-only-core"
+            }
+        }
+    }
+
     // The Swift package is tested through SwiftPM, against the XCFramework
     // swift/build.ts builds and the fixtures js/test/fixtures.mjs writes.
     // A check's command is not run by a shell, so swift/check.sh holds the

@@ -1,8 +1,9 @@
 // Builds the npm package @divvun/cg3 from crates/cg3-wasm, behind the main
 // entry point, and crates/cg3-wasm-compile, behind @divvun/cg3/compile.
 //
-//   node js/build.mjs          the package
-//   node js/build.mjs --test   the package, then a test build of it
+//   node js/build.mjs                    the package
+//   node js/build.mjs --test             the package, then a test build of it
+//   node js/build.mjs --read-only-core   only the check below
 //
 // This writes js/cg3/pkg and js/cg3/pkg-compile (the wasm-bindgen output of
 // each module) and js/cg3/dist (the compiled wrapper, with a copy of both
@@ -12,7 +13,11 @@
 //
 // Before it optimises them, it checks the modules' function names: the main
 // module must not link the textual parser or the grammar writers, and the
-// compile module must, which shows the check can see them.
+// compile module must, which shows the check can see them. --read-only-core
+// builds the two modules for release and runs that check alone, writing the
+// wasm-bindgen output to target/js-check, so js/cg3 keeps what the last full
+// build wrote. It needs only cargo and the wasm-bindgen CLI. nplan check runs
+// it as the wasm platform's read-only-core check.
 //
 // A test build turns on the crate's test-hooks feature and adds the testing
 // entry module. It is written to target/js-test, never to js/, so the hooks
@@ -32,6 +37,7 @@ const js = dirname(fileURLToPath(import.meta.url));
 const root = dirname(js);
 const packageDir = join(js, "cg3");
 const testBuild = join(root, "target", "js-test");
+const checkBuild = join(root, "target", "js-check");
 
 /** The package's two modules: the crate each is built from, and the directory its glue goes to. */
 const MODULES = {
@@ -111,17 +117,27 @@ export function assertNoAny(dist) {
   }
 }
 
-/** Builds the package and returns the size of each module's .wasm file in bytes. */
-function buildPackage() {
+/**
+ * Builds each module for release, writes its glue under `dir`, and checks what
+ * the main module links. Returns each module's crate, glue directory and .wasm
+ * file.
+ */
+function buildModules(dir) {
   assertBindgenVersion();
-  const dist = join(packageDir, "dist");
   const modules = {};
   for (const [name, { crate, out }] of Object.entries(MODULES)) {
-    const pkgDir = join(packageDir, out);
+    const pkgDir = join(dir, out);
     modules[name] = { crate, pkgDir, module: bindgen(cargoBuild(crate, false), pkgDir) };
   }
   // The modules keep their function names until wasm-opt, which drops them.
   assertReadOnlyCore(readFileSync(modules.main.module), readFileSync(modules.compile.module));
+  return modules;
+}
+
+/** Builds the package and returns the size of each module's .wasm file in bytes. */
+function buildPackage() {
+  const dist = join(packageDir, "dist");
+  const modules = buildModules(packageDir);
   for (const { crate, pkgDir, module } of Object.values(modules)) {
     run("wasm-opt", ["-Oz", ...WASM_FEATURES, module, "-o", module]);
     assertNoTestHooks(pkgDir, crate);
@@ -148,15 +164,25 @@ function buildTestPackage() {
   tsc(join(js, "test", "tsconfig.browser.json"), join(testBuild, "browser"));
 }
 
-// The tests import this module for its checks, so it builds only when run.
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+/** Builds the package, and the test build after it when `test` is set, and reports their sizes. */
+function build(test) {
   const sizes = buildPackage();
-  if (process.argv.includes("--test")) {
+  if (test) {
     buildTestPackage();
     buildFixtures(buildTools(root, run), join(root, "test"), join(testBuild, "fixtures"));
   }
   for (const [name, bytes] of Object.entries(sizes)) {
     const entry = name === "main" ? "@divvun/cg3" : `@divvun/cg3/${name}`;
     console.log(`${entry}: ${bytes} bytes of WebAssembly (${(bytes / 1024).toFixed(1)} KiB)`);
+  }
+}
+
+// The tests import this module for its checks, so it builds only when run.
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv.includes("--read-only-core")) {
+    buildModules(checkBuild);
+    console.log("@divvun/cg3: the main module links neither the textual parser nor a grammar writer");
+  } else {
+    build(process.argv.includes("--test"));
   }
 }
