@@ -16,12 +16,15 @@ struct JsLoadOptions {
     nrules_v: Option<String>,
     vislcg_compat: bool,
     prefix: Option<String>,
+    // [spec:cg3:req:wasm.no-process+1]
+    allow_external: bool,
 }
 
 // [spec:cg3:req:wasm.load-options]
 /// Reads the library's `LoadOptions` from the JSON of the `LoadOptions` object
 /// JavaScript passed: each key a vislcg3 load option in camelCase, `prefix` one
-/// character, and the rule filters patterns that compile.
+/// character, and the rule filters patterns that compile, beside
+/// `allowExternal`, the library's `allow_external`.
 pub fn parse_load_options(json: &str) -> Result<LoadOptions, GlueError> {
     let invalid = |message: String| GlueError::new(ErrorCode::InvalidArgument, message);
     let js: JsLoadOptions = serde_json::from_str(json).map_err(|e| invalid(e.to_string()))?;
@@ -35,6 +38,7 @@ pub fn parse_load_options(json: &str) -> Result<LoadOptions, GlueError> {
         nrules: js.nrules,
         nrules_v: js.nrules_v,
         vislcg_compat: js.vislcg_compat,
+        allow_external: js.allow_external,
     })
 }
 

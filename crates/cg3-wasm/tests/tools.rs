@@ -179,6 +179,7 @@ fn the_tools_write_what_the_library_writes() {
 
 // [spec:cg3:req:wasm.tools/test]
 // [spec:cg3:req:wasm.errors+1/test]
+// [spec:cg3:req:wasm.no-process+1/test]
 #[test]
 fn failures_are_run_failed_and_grammars_stay_usable() {
     let reserved =
@@ -188,15 +189,28 @@ fn failures_are_run_failed_and_grammars_stay_usable() {
     assert!(!failed.message().is_empty());
 
     let source = "DELIMITERS = \"<.>\" ;\nSECTION\nEXTERNAL ONCE /nonexistent/cg3-external (*) ;\n";
+    let allow = LoadOptions {
+        allow_external: true,
+        ..LoadOptions::default()
+    };
     let bytes = CompiledGrammar::from_text(
         source.as_bytes(),
         "external.cg3",
         MemoryResolver::default(),
-        &LoadOptions::default(),
+        &allow,
     )
     .and_then(|g| g.to_cg3b())
     .expect("compiles");
-    let external = read_grammar(&bytes, "{}").expect("loads");
+    let refused = read_grammar(&bytes, "{}").err().expect("refused");
+    assert_eq!(refused.code(), ErrorCode::InvalidGrammar);
+    assert!(
+        refused
+            .message()
+            .starts_with("EXTERNAL rule on line 3 would run"),
+        "{}",
+        refused.message()
+    );
+    let external = read_grammar(&bytes, r#"{"allowExternal": true}"#).expect("loads");
     let input = "\"<word>\"\n\t\"word\" n\n";
     let failed = external
         .proc(input, r#"{"streamFormat": "cg"}"#)

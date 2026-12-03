@@ -71,15 +71,22 @@ fn apply_takes_and_returns_javascript_values() {
     assert_eq!(refused.code(), ErrorCode::InvalidArgument);
 }
 
-// [spec:cg3:req:wasm.no-process/test]
+// [spec:cg3:req:wasm.no-process+1/test]
 // [spec:cg3:req:wasm.errors+1/test]
 #[wasm_bindgen_test]
 fn an_external_rule_fails_its_run_without_trapping() {
-    let grammar = read_grammar(
-        &cg3b("DELIMITERS = \"<.>\" ;\nSECTION\nEXTERNAL ONCE ./external (*) ;\n"),
-        "{}",
-    )
-    .expect("loads");
+    let external = cg3b("DELIMITERS = \"<.>\" ;\nSECTION\nEXTERNAL ONCE ./external (*) ;\n");
+    let refused = read_grammar(&external, "{}")
+        .err()
+        .expect("refused without allowExternal");
+    let (code, message) = thrown(refused);
+    assert_eq!(code, "invalid-grammar");
+    assert!(
+        message.starts_with("EXTERNAL rule on line 3 would run `./external`"),
+        "{message}"
+    );
+
+    let grammar = read_grammar(&external, r#"{"allowExternal": true}"#).expect("loads");
     let failed = grammar
         .apply("\"<word>\"\n\t\"word\" n\n", "{}")
         .expect_err("no process can start");

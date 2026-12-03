@@ -133,10 +133,11 @@ pub fn of_load(options: Option<&Bound<'_, PyAny>>, function: &str) -> PyResult<L
 }
 
 // [spec:cg3:req:python.load-options]
+// [spec:cg3:req:python.external]
 /// Reads each field of a `cg3.LoadOptions`, named after its vislcg3 long
-/// option in snake_case, into the option it stands for. A value of the wrong
-/// type raises `TypeError`, and a `prefix` that is not one character or a rule
-/// filter that does not compile `ValueError`.
+/// option in snake_case, and `allow_external`, into the option it stands
+/// for. A value of the wrong type raises `TypeError`, and a `prefix` that is
+/// not one character or a rule filter that does not compile `ValueError`.
 pub fn load_options(options: &Bound<'_, PyAny>) -> PyResult<LoadOptions> {
     let mut o = LoadOptions::default();
     for (field_name, value) in fields(options)? {
@@ -151,6 +152,7 @@ pub fn load_options(options: &Bound<'_, PyAny>) -> PyResult<LoadOptions> {
             "nrules_v" => o.nrules_v = v.rule_filter("--nrules-v")?,
             "vislcg_compat" => o.vislcg_compat = v.flag()?,
             "prefix" => o.prefix = v.character()?,
+            "allow_external" => o.allow_external = v.flag()?,
             _ => {
                 return Err(PyTypeError::new_err(format!(
                     "LoadOptions has a field '{name}' no load reads"

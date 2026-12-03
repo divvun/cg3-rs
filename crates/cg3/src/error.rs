@@ -488,6 +488,41 @@ pub enum GrammarError {
         existing: u32,
         line: u32,
     },
+
+    // [spec:cg3:req:embed.external-refused]
+    /// An `EXTERNAL` rule in a grammar loaded without leave to run the
+    /// programs such rules name. The first in rule order, after the
+    /// `--nrules` filters.
+    #[error(
+        "EXTERNAL rule{} would run `{command}`, and the grammar was not loaded with external programs allowed",
+        external_rule_at(.name, .line, .file)
+    )]
+    ExternalRefused {
+        /// The rule's name, when the grammar gives it one.
+        name: Option<String>,
+        /// The rule's line, `None` when a `.cg3b` records none.
+        line: Option<u32>,
+        /// The source the rule is written in, for a grammar loaded from text.
+        file: Option<String>,
+        /// The command the rule would run through the shell.
+        command: String,
+    },
+}
+
+/// Where [`GrammarError::ExternalRefused`]'s rule is: its name, line and
+/// source, each as far as the grammar knows it.
+fn external_rule_at(name: &Option<String>, line: &Option<u32>, file: &Option<String>) -> String {
+    let mut at = String::new();
+    if let Some(name) = name {
+        at.push_str(&format!(" `{name}`"));
+    }
+    match (line, file) {
+        (Some(line), Some(file)) => at.push_str(&format!(" on line {line} of {file}")),
+        (Some(line), None) => at.push_str(&format!(" on line {line}")),
+        (None, Some(file)) => at.push_str(&format!(" in {file}")),
+        (None, None) => at.push_str(", on a line the .cg3b does not record,"),
+    }
+    at
 }
 
 /// What is wrong with a `.cg3b` whose bytes are all present: a number that
@@ -581,6 +616,15 @@ pub enum RunError {
         #[source]
         source: ProcessError,
     },
+    // [spec:cg3:req:embed.external-run]
+    /// An `EXTERNAL` rule reached in a run whose grammar was not allowed to
+    /// start programs. A grammar loaded through `cg3::embed` without leave
+    /// fails its load instead; this is a grammar that became a
+    /// `CompiledGrammar` some other way, or an engine its caller drives.
+    #[error(
+        "EXTERNAL on line {line} would run `{command}`, and this run may not start external programs"
+    )]
+    ExternalRefused { line: u32, command: String },
     #[error("EXTERNAL returned data for cohort {got}, expected {expected}")]
     ExternalCohortMismatch { expected: u32, got: u32 },
     #[error("EXTERNAL returned data for window {got}, expected {expected}")]

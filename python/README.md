@@ -84,8 +84,12 @@ wrong type raises `TypeError`, a number outside 0 to 4294967295
 option it does not know raises `TypeError`, as any Python class does.
 `dataclasses.replace(options, trace=False)` makes a variant, and its `repr`
 names only the options given. The options a grammar sets with `CMDARGS` apply
-as they do in `vislcg3`, and an `EXTERNAL` rule starts its process as
-`vislcg3` starts it.
+as they do in `vislcg3`.
+
+An `EXTERNAL` rule runs a command through the shell, with your rights, so a
+grammar with one loads only under `cg3.LoadOptions(allow_external=True)`;
+otherwise the load raises `cg3.GrammarError` naming the rule. Allowed, the
+rule starts its process as `vislcg3` starts it.
 
 ## Writing a grammar
 

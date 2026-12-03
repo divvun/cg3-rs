@@ -388,6 +388,7 @@ mod external {
         let grammar = parser.grammar.finish().unwrap();
         let mut app = GrammarApplicator::new(grammar.into());
         app.set_grammar().unwrap();
+        app.cfg.allow_external = true;
         let input = b"\"<a>\"\n\t\"a\" x\n".to_vec();
         let result = app.run_grammar_on_text(&mut Cursor::new(input), &mut Vec::new());
         drop(app);

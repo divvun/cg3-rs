@@ -331,6 +331,7 @@ fn build_example(name: &str) -> PathBuf {
 // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.pipe-in-reading-fn+1/test]
 // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.pipe-in-cohort-fn+1/test]
 // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.pipe-in-single-window-fn+1/test]
+// [spec:cg3:req:embed.cli-external/test]
 #[test]
 #[cfg(not(windows))] // the EXTERNAL child is spawned over a Unix pipe protocol
 fn engine_external_pipe_protocol() {
@@ -355,26 +356,69 @@ fn engine_external_pipe_protocol() {
     let pid = std::process::id();
     let tmp_grammar = std::env::temp_dir().join(format!("cg3-external-{pid}.cg3"));
     std::fs::write(&tmp_grammar, &grammar).expect("write temp grammar");
+    let cg3b = std::env::temp_dir().join(format!("cg3-external-{pid}.cg3b"));
     let out = std::env::temp_dir().join(format!("cg3-external-{pid}.txt"));
-
-    let status = Command::new(env!("CARGO_BIN_EXE_vislcg3"))
-        .current_dir(&dir)
-        .arg("-g")
-        .arg(&tmp_grammar)
-        .arg("-I")
-        .arg("input.txt")
-        .arg("-O")
-        .arg(&out)
-        .status()
-        .expect("spawn vislcg3");
-    let got = std::fs::read_to_string(&out).unwrap_or_default();
-    let _ = std::fs::remove_file(&tmp_grammar);
-    let _ = std::fs::remove_file(&out);
-    assert!(status.success(), "vislcg3 exited with {status}");
     let want = std::fs::read_to_string(dir.join("expected.txt")).unwrap();
+
+    // The output a tool writes to `out` for the fixture's input.
+    let ran = |tool: &str, args: &[&std::ffi::OsStr]| {
+        let status = Command::new(tool)
+            .current_dir(&dir)
+            .args(args)
+            .status()
+            .unwrap_or_else(|e| panic!("spawn {tool}: {e}"));
+        let got = std::fs::read_to_string(&out).unwrap_or_default();
+        let _ = std::fs::remove_file(&out);
+        assert!(status.success(), "{tool} exited with {status}");
+        got
+    };
+    let vislcg3 = |grammar: &Path| {
+        ran(
+            env!("CARGO_BIN_EXE_vislcg3"),
+            &[
+                "-g".as_ref(),
+                grammar.as_ref(),
+                "-I".as_ref(),
+                "input.txt".as_ref(),
+                "-O".as_ref(),
+                out.as_ref(),
+            ],
+        )
+    };
+    let from_text = vislcg3(&tmp_grammar);
+    let compiled = Command::new(env!("CARGO_BIN_EXE_cg-comp"))
+        .arg(&tmp_grammar)
+        .arg(&cg3b)
+        .status()
+        .expect("spawn cg-comp");
+    let from_cg3b = vislcg3(&cg3b);
+    let proc = ran(
+        env!("CARGO_BIN_EXE_cg-proc"),
+        &[
+            "-f".as_ref(),
+            "0".as_ref(),
+            cg3b.as_ref(),
+            "input.txt".as_ref(),
+            out.as_ref(),
+        ],
+    );
+    let _ = std::fs::remove_file(&tmp_grammar);
+    let _ = std::fs::remove_file(&cg3b);
     assert!(
-        diff_b_equal(&want, &got),
+        diff_b_equal(&want, &from_text),
         "T_External output differs from expected.txt"
+    );
+    assert!(
+        compiled.success(),
+        "cg-comp compiles a grammar with an EXTERNAL rule"
+    );
+    assert!(
+        diff_b_equal(&want, &from_cg3b),
+        "T_External's .cg3b output differs from expected.txt"
+    );
+    assert!(
+        diff_b_equal(&want, &proc),
+        "cg-proc's T_External output differs from expected.txt:\n{proc}"
     );
 }
 

@@ -81,9 +81,21 @@ test("bytes that are no .cg3b throw invalid-grammar with the library's message",
   }
 });
 
+// [spec:cg3:req:wasm.no-process+1/test]
+// [spec:cg3:req:wasm.errors+1/test]
+test("a grammar with an EXTERNAL rule throws invalid-grammar naming the rule, unless allowExternal", () => {
+  const error = thrown(() => pkg.readGrammar(external));
+  assert(error instanceof pkg.Cg3Error, "a Cg3Error");
+  assertEqual(error.code, "invalid-grammar", "code");
+  assert(/^EXTERNAL rule on line \d+ would run /.test(error.message), `the library's message: ${error.message}`);
+  using allowed = pkg.readGrammar(external, { allowExternal: true });
+  assert(allowed.info().rules > 0, "allowed, it loads");
+});
+
+// [spec:cg3:req:wasm.no-process+1/test]
 // [spec:cg3:req:wasm.errors+1/test]
 test("a run the library fails throws run-failed with its message, and the grammar stays usable", () => {
-  using grammar = pkg.readGrammar(external);
+  using grammar = pkg.readGrammar(external, { allowExternal: true });
   const error = thrown(() => grammar.apply(input));
   assert(error instanceof pkg.Cg3Error, "a Cg3Error");
   assertEqual(error.code, "run-failed", "code");
@@ -133,7 +145,7 @@ test("a tool the library fails throws run-failed with its message, and an unknow
   const failed = thrown(() => pkg.convert(reserved, { input: "jsonl" }));
   assert(failed instanceof pkg.Cg3Error && failed.code === "run-failed", `run-failed: ${String(failed)}`);
   assert(failed.message.length > 0, "the library's message");
-  using grammar = pkg.readGrammar(external);
+  using grammar = pkg.readGrammar(external, { allowExternal: true });
   const error = thrown(() => grammar.proc(input, { streamFormat: "cg" }));
   assert(error instanceof pkg.Cg3Error && error.code === "run-failed", "run-failed from proc");
   assert(/EXTERNAL on line \d+ could not be started/.test(error.message), `the library's message: ${error.message}`);

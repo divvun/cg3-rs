@@ -100,9 +100,12 @@ alike.
 > and `off` sends nothing. Whatever the logger, `apply` still returns its run's
 > warnings.
 
-> [spec:cg3:req:wasm.no-process]
-> An `EXTERNAL` rule MUST fail its run with the error a process that cannot start
-> gives, naming the rule's line.
+> [spec:cg3:req:wasm.no-process+1]
+> `LoadOptions` MUST offer `allowExternal`, the library's `allow_external`.
+> Without it, `readGrammar` MUST refuse a grammar with an `EXTERNAL` rule,
+> throwing `invalid-grammar` with the library's message, which names the rule.
+> With it, an `EXTERNAL` rule MUST fail its run with the error a process that
+> cannot start gives, naming the rule's line.
 
 > [spec:cg3:req:wasm.parity+2]
 > For every grammar in the golden corpus, compiled to `.cg3b`, the package MUST

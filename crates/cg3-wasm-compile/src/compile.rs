@@ -36,8 +36,9 @@ pub fn compile(
     files: impl IncludeResolver + 'static,
     options: &LoadOptions,
 ) -> Result<Compiled, CompileError> {
+    let options = as_cg_comp_loads(options);
     let (written, warnings) = collecting(|| {
-        let grammar = CompiledGrammar::from_text(source.as_bytes(), name, files, options)?;
+        let grammar = CompiledGrammar::from_text(source.as_bytes(), name, files, &options)?;
         Ok::<_, Cg3Error>((grammar.to_cg3b()?, grammar.companion()?))
     });
     let (cg3b, companion) = written.map_err(CompileError::failed)?;
@@ -70,12 +71,24 @@ impl From<Compiled> for JsValue {
     }
 }
 
+// [spec:cg3:req:embed.cli-external]
+/// `options` as cg-comp loads under. This module writes grammars and never
+/// runs them, so a grammar keeps its `EXTERNAL` rules whatever `options` say,
+/// and the loader that runs the `.cg3b` decides whether they may run.
+fn as_cg_comp_loads(options: &LoadOptions) -> LoadOptions {
+    LoadOptions {
+        allow_external: true,
+        ..options.clone()
+    }
+}
+
 fn invalid_grammar(error: Cg3Error) -> GlueError {
     GlueError::new(ErrorCode::InvalidGrammar, error.to_string())
 }
 
 fn read_cg3b(bytes: &[u8]) -> Result<CompiledGrammar, GlueError> {
-    CompiledGrammar::from_cg3b(bytes, &LoadOptions::default()).map_err(invalid_grammar)
+    CompiledGrammar::from_cg3b(bytes, &as_cg_comp_loads(&LoadOptions::default()))
+        .map_err(invalid_grammar)
 }
 
 // [spec:cg3:req:wasm.compile]
@@ -84,7 +97,7 @@ fn read_cg3b(bytes: &[u8]) -> Result<CompiledGrammar, GlueError> {
 /// `--grammar-out` writes for it, since vislcg3 writes through `to_text`.
 #[wasm_bindgen(js_name = toText)]
 pub fn to_text(bytes: &[u8]) -> Result<String, GlueError> {
-    let options = LoadOptions::default();
+    let options = as_cg_comp_loads(&LoadOptions::default());
     let grammar = CompiledGrammar::from_cg3b(bytes, &options).map_err(invalid_grammar)?;
     Ok(grammar.to_text())
 }
@@ -103,7 +116,7 @@ pub fn relabel(bytes: &[u8], relabels: &[u8]) -> Result<Vec<u8>, CompileError> {
         read_cg3b(relabels)?
     } else {
         let resolver = MemoryResolver::default();
-        let options = LoadOptions::default();
+        let options = as_cg_comp_loads(&LoadOptions::default());
         CompiledGrammar::from_text(relabels, MEMORY_SOURCE_NAME, resolver, &options)
             .map_err(CompileError::failed)?
     };

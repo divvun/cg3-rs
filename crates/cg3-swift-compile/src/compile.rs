@@ -24,6 +24,10 @@ pub struct LoadOptions {
     pub prefix: Option<String>,
 }
 
+// [spec:cg3:req:embed.cli-external]
+/// The options a compile loads under, as cg-comp loads: this product writes
+/// grammars and never runs them, so a grammar keeps its `EXTERNAL` rules and
+/// the loader that runs the `.cg3b` decides whether they may run.
 impl From<LoadOptions> for cg3_swift::options::LoadOptions {
     fn from(o: LoadOptions) -> cg3_swift::options::LoadOptions {
         cg3_swift::options::LoadOptions {
@@ -31,7 +35,16 @@ impl From<LoadOptions> for cg3_swift::options::LoadOptions {
             nrules_v: o.nrules_v,
             vislcg_compat: o.vislcg_compat,
             prefix: o.prefix,
+            allow_external: true,
         }
+    }
+}
+
+// [spec:cg3:req:embed.cli-external]
+fn as_cg_comp_loads() -> LibraryLoadOptions {
+    LibraryLoadOptions {
+        allow_external: true,
+        ..LibraryLoadOptions::default()
     }
 }
 
@@ -101,8 +114,7 @@ fn compile(
 }
 
 fn read_cg3b(cg3b: &[u8]) -> Result<CompiledGrammar, CompileError> {
-    CompiledGrammar::from_cg3b(cg3b, &LibraryLoadOptions::default())
-        .map_err(CompileError::invalid_grammar)
+    CompiledGrammar::from_cg3b(cg3b, &as_cg_comp_loads()).map_err(CompileError::invalid_grammar)
 }
 
 // [spec:cg3:req:swift.compile]
@@ -129,8 +141,7 @@ pub fn relabel(cg3b: Vec<u8>, relabels: Vec<u8>) -> Result<Vec<u8>, CompileError
             read_cg3b(&relabels)?
         } else {
             let resolver = MemoryResolver::default();
-            let options = LibraryLoadOptions::default();
-            CompiledGrammar::from_text(&relabels, MEMORY_SOURCE_NAME, resolver, &options)
+            CompiledGrammar::from_text(&relabels, MEMORY_SOURCE_NAME, resolver, &as_cg_comp_loads())
                 .map_err(|e| CompileError::failed(e, &HashMap::new()))?
         };
         let relabelled = grammar.relabel(&rules).and_then(|g| g.to_cg3b());

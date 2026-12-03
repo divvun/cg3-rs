@@ -69,6 +69,7 @@ export interface ApplyOptions {
  * The options vislcg3 applies to a grammar while it loads it, each named after
  * its vislcg3 long option in camelCase: `--nrules-v X` is `{ nrulesV: "X" }`.
  * A `--prefix` in the grammar's `CMDARGS` applies as it does in vislcg3.
+ * `allowExternal` is the package's own.
  */
 export interface LoadOptions {
   /** Keep only the rules whose names this pattern matches. */
@@ -79,6 +80,14 @@ export interface LoadOptions {
   vislcgCompat?: boolean;
   /** The mapping prefix, one character, which the `.cg3b` must have been compiled with. */
   prefix?: string;
+  // [spec:cg3:req:wasm.no-process+1]
+  /**
+   * Load a grammar with `EXTERNAL` rules, which `readGrammar` otherwise
+   * refuses with `invalid-grammar`. Such a rule still fails its run, since
+   * there is no process to start. `@divvun/cg3/compile` compiles them
+   * whatever this says, as `cg-comp` does.
+   */
+  allowExternal?: boolean;
 }
 
 /** A run's output, and every warning and non-fatal error it logged, in order. */

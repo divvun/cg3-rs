@@ -91,10 +91,18 @@ struct GrammarTests {
         #expect(mismatch.code == .invalidGrammar)
     }
 
+    // [spec:cg3:req:swift.external+1/test]
+    @Test func aGrammarWithAnExternalRuleThrowsInvalidGrammarUnlessAllowed() throws {
+        let error = try #require(throws: CG3Error.self) { try Grammar(cg3b: external) }
+        #expect(error.code == .invalidGrammar)
+        #expect(error.message.hasPrefix("EXTERNAL rule on line "), "\(error.message)")
+        #expect(try Grammar(cg3b: external, options: LoadOptions(allowExternal: true)).info.rules > 0)
+    }
+
     // [spec:cg3:req:swift.errors/test]
-    // [spec:cg3:req:swift.external/test]
+    // [spec:cg3:req:swift.external+1/test]
     @Test func aRunTheLibraryFailsThrowsRunFailedAndTheGrammarStaysUsable() throws {
-        let grammar = try Grammar(cg3b: external)
+        let grammar = try Grammar(cg3b: external, options: LoadOptions(allowExternal: true))
         for _ in 0..<2 {
             let error = try #require(throws: CG3Error.self) { try grammar.apply(to: input) }
             #expect(error.code == .runFailed)

@@ -1000,3 +1000,235 @@ fn load_options_act_as_vislcg3s_load_flags() {
     assert_eq!(map("CMDARGS += --prefix % ;\n"), "\"<a>\"\n\t\"a\" w %x\n");
     assert_eq!(map(""), "\"<a>\"\n\t\"a\" w %x %b\n");
 }
+
+/// A grammar whose one `EXTERNAL` rule, on line 3, runs `command`.
+fn external_grammar(command: &str) -> String {
+    format!("DELIMITERS = \"<$.>\" ;\nSECTION\nEXTERNAL ONCE {command} (*) ;\n")
+}
+
+/// The grammar error a load refusing an `EXTERNAL` rule fails with.
+fn refusal(loaded: Result<CompiledGrammar, cg3::error::Cg3Error>) -> cg3::error::GrammarError {
+    match loaded {
+        Err(cg3::error::Cg3Error::Grammar(
+            refused @ cg3::error::GrammarError::ExternalRefused { .. },
+        )) => refused,
+        Err(other) => panic!("refused for another reason: {other}"),
+        Ok(_) => panic!("a grammar with an EXTERNAL rule loaded"),
+    }
+}
+
+/// A grammar with an `EXTERNAL` rule fails to load unless its loader allows
+/// external programs, from text and from the `.cg3b` compiled from it, with an
+/// error naming the rule, its line, its source and the command it would run.
+/// A rule the `--nrules` filters drop is not there to refuse.
+// [spec:cg3:req:embed.external-refused/test]
+#[test]
+fn an_external_rule_fails_the_load_unless_allowed() {
+    let source = external_grammar("./anything");
+    let text = |options: &LoadOptions| {
+        CompiledGrammar::from_text(source.as_bytes(), "ext.cg3", FileResolver, options)
+    };
+    let refused = refusal(text(&LoadOptions::default()));
+    assert!(
+        matches!(
+            &refused,
+            cg3::error::GrammarError::ExternalRefused { name: None, line: Some(3), file: Some(file), command }
+                if file == "ext.cg3" && command == "./anything"
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(
+        refused.to_string(),
+        "EXTERNAL rule on line 3 of ext.cg3 would run `./anything`, \
+         and the grammar was not loaded with external programs allowed"
+    );
+
+    let allow = LoadOptions {
+        allow_external: true,
+        ..Default::default()
+    };
+    let cg3b = text(&allow).expect("allowed, it loads").to_cg3b().unwrap();
+    let refused = refusal(CompiledGrammar::from_cg3b(&cg3b, &LoadOptions::default()));
+    assert_eq!(
+        refused.to_string(),
+        "EXTERNAL rule on line 3 would run `./anything`, \
+         and the grammar was not loaded with external programs allowed",
+        "a .cg3b keeps the line but not the source's name"
+    );
+    assert!(CompiledGrammar::from_cg3b(&cg3b, &allow).is_ok());
+
+    let named =
+        "DELIMITERS = \"<.>\" ;\nSELECT (n) ;\nEXTERNAL:pipe ALWAYS \"prog --flag\" (*) ;\n";
+    let refused = refusal(CompiledGrammar::from_text(
+        named.as_bytes(),
+        "named.cg3",
+        FileResolver,
+        &LoadOptions::default(),
+    ));
+    assert!(
+        refused
+            .to_string()
+            .starts_with("EXTERNAL rule `pipe` on line 3 of named.cg3 would run `prog --flag`,"),
+        "{refused}"
+    );
+
+    let files: cg3::embed::MemoryResolver = [
+        (
+            "grammar.cg3",
+            "DELIMITERS = \"<.>\" ;\nINCLUDE rules.cg3 ;\n".as_bytes(),
+        ),
+        (
+            "rules.cg3",
+            "SECTION\nEXTERNAL ALWAYS ./tool (*) ;\n".as_bytes(),
+        ),
+    ]
+    .into_iter()
+    .collect();
+    let refused = refusal(CompiledGrammar::from_text(
+        b"DELIMITERS = \"<.>\" ;\nINCLUDE rules.cg3 ;\n",
+        "grammar.cg3",
+        files,
+        &LoadOptions::default(),
+    ));
+    assert!(
+        refused
+            .to_string()
+            .starts_with("EXTERNAL rule on line 2 of ./rules.cg3 would run `./tool`,"),
+        "an included rule is named in the file that writes it: {refused}"
+    );
+
+    let dropped = LoadOptions {
+        nrules_v: Some("^pipe$".into()),
+        ..Default::default()
+    };
+    assert!(
+        CompiledGrammar::from_text(named.as_bytes(), "named.cg3", FileResolver, &dropped).is_ok()
+    );
+}
+
+/// A program for an `EXTERNAL` rule that records that it ran, in a file
+/// beside it, and answers the one-cohort window `"<a>"` / `"a" x` unchanged.
+/// The program's path and the file it leaves.
+#[cfg(unix)]
+fn external_program(name: &str) -> (PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir =
+        std::env::temp_dir().join(format!("cg3-embed-external-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut reply = Vec::new();
+    for n in [1u32, 1, 1, 0, 1, 0] {
+        reply.extend_from_slice(&n.to_ne_bytes());
+    }
+    reply.extend_from_slice(&5u16.to_ne_bytes());
+    reply.extend_from_slice(b"\"<a>\"");
+    for n in [1u32, 4, 0] {
+        reply.extend_from_slice(&n.to_ne_bytes());
+    }
+    std::fs::write(dir.join("reply.bin"), reply).unwrap();
+    let ran = dir.join("ran");
+    let _ = std::fs::remove_file(&ran);
+    let program = dir.join("program.sh");
+    let script = format!(
+        "#!/bin/sh\ntouch '{}'\ndd bs=1 count=4 of=/dev/null 2>/dev/null\ncat '{}'\n",
+        ran.display(),
+        dir.join("reply.bin").display()
+    );
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    (program, ran)
+}
+
+const EXTERNAL_INPUT: &[u8] = b"\"<a>\"\n\t\"a\" x\n";
+
+/// Allowed, a grammar with an `EXTERNAL` rule loads, from text and from its
+/// `.cg3b`, and a run starts the program the rule names.
+// [spec:cg3:req:embed.external-refused/test]
+// [spec:cg3:req:embed.external-run/test]
+#[cfg(unix)]
+#[test]
+fn an_allowed_external_rule_runs_its_program() {
+    let (program, ran) = external_program("allowed");
+    let source = external_grammar(&format!("\"'{}'\"", program.display()));
+    let allow = LoadOptions {
+        allow_external: true,
+        ..Default::default()
+    };
+    let grammar =
+        CompiledGrammar::from_text(source.as_bytes(), "ext.cg3", FileResolver, &allow).unwrap();
+    let output = grammar.run(EXTERNAL_INPUT, &RunOptions::default()).unwrap();
+    assert_eq!(output, EXTERNAL_INPUT);
+    assert!(ran.is_file(), "the program ran");
+
+    std::fs::remove_file(&ran).unwrap();
+    let cg3b = CompiledGrammar::from_cg3b(&grammar.to_cg3b().unwrap(), &allow).unwrap();
+    let output = cg3b.run(EXTERNAL_INPUT, &RunOptions::default()).unwrap();
+    assert_eq!(output, EXTERNAL_INPUT);
+    assert!(ran.is_file(), "the program ran for the .cg3b");
+    let _ = std::fs::remove_dir_all(program.parent().unwrap());
+}
+
+/// A grammar made a `CompiledGrammar` from its core, as a tool that loads it
+/// itself does, starts no program, through `run` or `proc`, until
+/// `allowing_external` says it may; nor does an engine its caller drives.
+// [spec:cg3:req:embed.external-run/test]
+#[cfg(unix)]
+#[test]
+fn a_run_starts_no_program_unless_allowed() {
+    let (program, ran) = external_program("refused");
+    let source = external_grammar(&format!("\"'{}'\"", program.display()));
+    let allow = LoadOptions {
+        allow_external: true,
+        ..Default::default()
+    };
+    let loaded =
+        CompiledGrammar::from_text(source.as_bytes(), "ext.cg3", FileResolver, &allow).unwrap();
+    let core = std::sync::Arc::clone(loaded.core());
+
+    let made = CompiledGrammar::from(std::sync::Arc::clone(&core));
+    let refused = made
+        .run(EXTERNAL_INPUT, &RunOptions::default())
+        .expect_err("not allowed to start a program");
+    assert!(
+        matches!(
+            &refused,
+            cg3::error::Cg3Error::Run(cg3::error::RunError::ExternalRefused { line: 3, command })
+                if command.contains("program.sh")
+        ),
+        "{refused:?}"
+    );
+    let proc = cg3::embed::ProcOptions {
+        stream_format: cg3::embed::ProcFormat::Cg,
+        ..Default::default()
+    };
+    assert!(matches!(
+        made.proc(EXTERNAL_INPUT, &proc),
+        Err(cg3::error::Cg3Error::Run(
+            cg3::error::RunError::ExternalRefused { .. }
+        ))
+    ));
+
+    let mut engine = cg3::grammar_applicator::GrammarApplicator::new(
+        cg3::grammar::Grammar::from_core(std::sync::Arc::clone(&core)),
+    );
+    engine.set_grammar().unwrap();
+    let driven = engine.run_grammar_on_text(
+        &mut std::io::Cursor::new(EXTERNAL_INPUT.to_vec()),
+        &mut Vec::new(),
+    );
+    assert!(matches!(
+        driven,
+        Err(cg3::error::Cg3Error::Run(
+            cg3::error::RunError::ExternalRefused { .. }
+        ))
+    ));
+    assert!(!ran.exists(), "no program ran");
+
+    let output = made
+        .allowing_external()
+        .run(EXTERNAL_INPUT, &RunOptions::default())
+        .unwrap();
+    assert_eq!(output, EXTERNAL_INPUT);
+    assert!(ran.is_file(), "allowed, the program ran");
+    let _ = std::fs::remove_dir_all(program.parent().unwrap());
+}

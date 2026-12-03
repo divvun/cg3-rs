@@ -14,6 +14,10 @@
 //! [`CompiledGrammar::companion`] and [`CompiledGrammar::to_text`] write the
 //! grammar out as cg-comp and vislcg3 do, and leave it as it was.
 //!
+//! A grammar's `EXTERNAL` rules run commands through the shell, so a grammar
+//! with one loads only when [`LoadOptions::allow_external`] says it may, and
+//! runs start those commands only for a grammar that was allowed to.
+//!
 //! ```
 //! use cg3::embed::{CompiledGrammar, LoadOptions, RunOptions};
 //! # use cg3::embed::FileResolver;
@@ -32,12 +36,13 @@ use std::sync::Arc;
 use crate::binary_grammar::BinaryGrammar;
 use crate::error::{Cg3Error, GrammarError};
 use crate::format_converter::FormatConverter;
-use crate::grammar::{Grammar, GrammarCore, GrammarDraft, GrammarNumbered, Phase};
+use crate::grammar::{Grammar, GrammarCore, GrammarDraft, GrammarNumbered, Phase, TagSpace};
 use crate::grammar_applicator::{GrammarApplicator, STDIN_SOURCE_NAME, StreamFormatKind};
 use crate::grammar_writer::GrammarWriter;
 use crate::igrammar_parser::IGrammarParser;
 use crate::options::{Opt, OptionsTable};
 use crate::profiler::Profiler;
+use crate::strings::Keywords::{KExternal, KExternalAlways, KExternalOnce};
 use crate::tag_regex::{TagRegex, compile_tag_regex};
 use crate::textual_parser::TextualParser;
 pub use crate::textual_parser::includes::{
@@ -49,6 +54,9 @@ pub use crate::textual_parser::includes::{
 #[derive(Clone)]
 pub struct CompiledGrammar {
     core: Arc<GrammarCore>,
+    // [spec:cg3:req:embed.external-run]
+    /// Whether its runs may start the programs its `EXTERNAL` rules name.
+    allow_external: bool,
 }
 
 // [spec:cg3:req:embed.info]
@@ -68,8 +76,9 @@ pub struct GrammarInfo {
 
 // [spec:cg3:req:embed.load-options]
 /// The options vislcg3 applies to a grammar while it loads it, one field per
-/// option, named after its long form. A flag left `false`, or a value left
-/// `None`, is that option left off vislcg3's command line.
+/// option, named after its long form, and whether the grammar may run
+/// programs, which vislcg3 has no option for. A flag left `false`, or a value
+/// left `None`, is that option left off vislcg3's command line.
 #[derive(Clone, Debug, Default)]
 pub struct LoadOptions {
     /// `--nrules`: keep only the rules whose names this pattern matches.
@@ -81,6 +90,12 @@ pub struct LoadOptions {
     /// `--prefix`: the mapping prefix. A `.cg3b` must have been compiled with
     /// the one it names.
     pub prefix: Option<char>,
+    // [spec:cg3:req:embed.external-refused]
+    /// Whether the grammar's `EXTERNAL` rules may run the commands they name,
+    /// through the shell and with the rights of the process, as vislcg3 runs
+    /// them. Left `false`, a grammar with an `EXTERNAL` rule fails to load: a
+    /// grammar the caller did not write could run anything.
+    pub allow_external: bool,
 }
 
 impl LoadOptions {
@@ -595,6 +610,7 @@ pub struct PreparedRun {
 
 impl CompiledGrammar {
     // [spec:cg3:req:embed.load-options]
+    // [spec:cg3:req:embed.external-refused]
     /// Loads a `.cg3b` under `options` and finishes it.
     pub fn from_cg3b(bytes: &[u8], options: &LoadOptions) -> Result<CompiledGrammar, Cg3Error> {
         let [nrules, nrules_inv] = options.rule_filters()?;
@@ -604,7 +620,7 @@ impl CompiledGrammar {
         parser.nrules_inv = nrules_inv;
         parser.parse_grammar_buffer(bytes)?;
         merge_load_options(&mut parser.grammar, &mut options.prefix_table(), None)?;
-        Ok(CompiledGrammar::from(parser.grammar.finish()?))
+        CompiledGrammar::admitted(parser.grammar.finish()?, options)
     }
 
     // [spec:cg3:req:embed.load-text]
@@ -619,6 +635,7 @@ impl CompiledGrammar {
     /// The grammar keeps the text of every source it parsed, so an error that
     /// quotes it at run time reads no file.
     // [spec:cg3:req:embed.load-options]
+    // [spec:cg3:req:embed.external-refused]
     pub fn from_text(
         source: &[u8],
         name: &str,
@@ -634,7 +651,31 @@ impl CompiledGrammar {
         parser.parse_grammar_named(source, name)?;
         parser.grammar.sources = parser.sources();
         merge_load_options(&mut parser.grammar, &mut options.prefix_table(), None)?;
-        Ok(CompiledGrammar::from(parser.grammar.finish()?))
+        CompiledGrammar::admitted(parser.grammar.finish()?, options)
+    }
+
+    // [spec:cg3:req:embed.external-refused]
+    /// The grammar a load under `options` gives: refused when it keeps an
+    /// `EXTERNAL` rule that `options` does not allow.
+    fn admitted(core: GrammarCore, options: &LoadOptions) -> Result<CompiledGrammar, Cg3Error> {
+        if !options.allow_external {
+            refuse_external(&core)?;
+        }
+        Ok(CompiledGrammar {
+            core: Arc::new(core),
+            allow_external: options.allow_external,
+        })
+    }
+
+    // [spec:cg3:req:embed.external-run]
+    /// This grammar, with its runs allowed to start the programs its
+    /// `EXTERNAL` rules name. For a tool that loads and finishes a grammar
+    /// itself, as vislcg3 does, and runs it as vislcg3 would.
+    pub fn allowing_external(self) -> CompiledGrammar {
+        CompiledGrammar {
+            allow_external: true,
+            ..self
+        }
     }
 
     // [spec:cg3:req:embed.write-binary]
@@ -683,7 +724,10 @@ impl CompiledGrammar {
         };
         let relabeller = crate::relabeller::Relabeller::new(grammar, &relabels.core, ())
             .map_err(crate::error::GrammarError::from)?;
-        Ok(CompiledGrammar::from(relabeller.relabel()?))
+        Ok(CompiledGrammar {
+            core: Arc::new(relabeller.relabel()?),
+            allow_external: self.allow_external,
+        })
     }
 
     // [spec:cg3:req:embed.write-text]
@@ -765,6 +809,8 @@ impl CompiledGrammar {
         let base = applicator.base();
         base.set_grammar()?;
         base.set_options(table)?;
+        // [spec:cg3:req:embed.external-run]
+        base.cfg.allow_external = self.allow_external;
         // [spec:cg3:req:robustness.allocation-bounded]
         // DIVERGENCE: sections past the grammar's own select nothing, so
         // `--sections` expands only as far as the grammar goes; the C++ pushes
@@ -817,6 +863,8 @@ impl CompiledGrammar {
         base.grammar = Grammar::from_core(Arc::clone(&self.core));
         base.set_grammar()?;
         base.set_options(options)?;
+        // [spec:cg3:req:embed.external-run]
+        base.cfg.allow_external = self.allow_external;
         base.cfg.input_name = context
             .input_name
             .unwrap_or_else(|| STDIN_SOURCE_NAME.to_string());
@@ -853,16 +901,50 @@ impl PreparedRun {
     }
 }
 
+// [spec:cg3:req:embed.external-refused]
+/// Fails a grammar that keeps an `EXTERNAL` rule, naming the first in rule
+/// order. A rule the `--nrules` filters dropped is not there to refuse: the
+/// textual parser leaves it out and the binary reader makes it `IGNORE`.
+fn refuse_external(grammar: &GrammarCore) -> Result<(), GrammarError> {
+    let rules = &grammar.rule_by_number;
+    let external = (0..rules.capacity())
+        .filter_map(|i| rules.try_get(i))
+        .find(|r| matches!(r.r#type, KExternal | KExternalOnce | KExternalAlways));
+    let Some(rule) = external else {
+        return Ok(());
+    };
+    let command = grammar
+        .tag_at_hash(rule.varname)
+        .map(|tag| grammar.tag(tag).tag.to_string())
+        .unwrap_or_default();
+    let file = rule
+        .provenance
+        .and_then(|at| grammar.sources.get(at.source as usize))
+        .map(|source| source.name.clone());
+    Err(GrammarError::ExternalRefused {
+        name: Some(rule.name.clone()).filter(|name| !name.is_empty()),
+        line: Some(rule.line).filter(|&line| line != 0),
+        file,
+        command,
+    })
+}
+
+// [spec:cg3:req:embed.external-run]
+/// A grammar made some other way than a load, whose runs start no program
+/// until [`CompiledGrammar::allowing_external`] says they may.
 impl From<GrammarCore> for CompiledGrammar {
     fn from(core: GrammarCore) -> CompiledGrammar {
-        CompiledGrammar {
-            core: Arc::new(core),
-        }
+        CompiledGrammar::from(Arc::new(core))
     }
 }
 
+// [spec:cg3:req:embed.external-run]
+/// As `From<GrammarCore>`, over a core shared already.
 impl From<Arc<GrammarCore>> for CompiledGrammar {
     fn from(core: Arc<GrammarCore>) -> CompiledGrammar {
-        CompiledGrammar { core }
+        CompiledGrammar {
+            core,
+            allow_external: false,
+        }
     }
 }

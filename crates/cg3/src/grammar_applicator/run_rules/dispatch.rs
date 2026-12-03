@@ -291,46 +291,15 @@ impl crate::grammar_applicator::Engine<'_> {
                     return Ok(());
                 }
             }
-            // C++ `src/version.hpp`: constexpr uint32_t CG3_EXTERNAL_PROTOCOL = 7226;
-            const CG3_EXTERNAL_PROTOCOL: u32 = 7226;
-
             // auto ei = externals.find(rule->varname); if miss, spawn the child
             // and handshake the protocol revision. C++ holds `Process&` into the
             // map; the port lifts the Process out of self.doc.externals (and the
             // store out of self) for the duration of the round-trip to satisfy
             // the borrow checker, then restores both.
             let varname = self.grammar.rule_by_number.get(rule.0).varname;
-            let mut es = if let Some(es) = self.doc.externals.remove(&varname) {
-                es
-            } else {
-                // Tag* ext = grammar->single_tags.find(rule->varname)->second;
-                // The C++ converts the tag text to UTF-8 into a fixed buffer,
-                // truncating at CG3_BUFFER_SIZE-1; the tag text is used directly
-                // here, untruncated.
-                let ext_tid = {
-                    let it = self.grammar.single_tags().find(varname);
-                    it.get().1
-                };
-                let cmd = self.grammar.single_tags_list.get(ext_tid.0).tag.clone();
-
-                // Process& es = externals[rule->varname]; es.start(...);
-                // writeRaw(es, CG3_EXTERNAL_PROTOCOL); — a throw is caught as
-                // "Error: External on line %u resulted in error: %s" + CG3Quit(1).
-                let mut es = crate::process::Process::new();
-                if let Err(source) = es.start(&cmd) {
-                    return Err(crate::error::RunError::ExternalStart {
-                        line: rline,
-                        source,
-                    });
-                }
-                // writeRaw(es, CG3_EXTERNAL_PROTOCOL) — raw host-order u32.
-                if let Err(source) = es.write(&CG3_EXTERNAL_PROTOCOL.to_ne_bytes(), 4) {
-                    return Err(crate::error::RunError::ExternalWrite {
-                        line: rline,
-                        source,
-                    });
-                }
-                es
+            let mut es = match self.doc.externals.remove(&varname) {
+                Some(es) => es,
+                None => self.start_external(varname, rline)?,
             };
             // pipeOutSingleWindow(current, ei->second);
             // pipeInSingleWindow(current, ei->second);
@@ -358,6 +327,46 @@ impl crate::grammar_applicator::Engine<'_> {
             self.rr_remcohort(st, rule, rflags, rnumber)?;
         }
         Ok(())
+    }
+
+    // [spec:cg3:req:embed.external-run]
+    /// Starts the program the `EXTERNAL` rule on `line` names by the tag
+    /// `varname`, and handshakes the protocol revision, when this run may
+    /// start programs at all.
+    fn start_external(
+        &self,
+        varname: u32,
+        line: u32,
+    ) -> Result<crate::process::Process, crate::error::RunError> {
+        // C++ `src/version.hpp`: constexpr uint32_t CG3_EXTERNAL_PROTOCOL = 7226;
+        const CG3_EXTERNAL_PROTOCOL: u32 = 7226;
+
+        // Tag* ext = grammar->single_tags.find(rule->varname)->second;
+        // The C++ converts the tag text to UTF-8 into a fixed buffer,
+        // truncating at CG3_BUFFER_SIZE-1; the tag text is used directly
+        // here, untruncated.
+        let ext_tid = {
+            let it = self.grammar.single_tags().find(varname);
+            it.get().1
+        };
+        let cmd = self.grammar.single_tags_list.get(ext_tid.0).tag.clone();
+        if !self.cfg.allow_external {
+            return Err(crate::error::RunError::ExternalRefused {
+                line,
+                command: cmd.to_string(),
+            });
+        }
+
+        // Process& es = externals[rule->varname]; es.start(...);
+        // writeRaw(es, CG3_EXTERNAL_PROTOCOL); — a throw is caught as
+        // "Error: External on line %u resulted in error: %s" + CG3Quit(1).
+        let mut es = crate::process::Process::new();
+        es.start(&cmd)
+            .map_err(|source| crate::error::RunError::ExternalStart { line, source })?;
+        // writeRaw(es, CG3_EXTERNAL_PROTOCOL) — raw host-order u32.
+        es.write(&CG3_EXTERNAL_PROTOCOL.to_ne_bytes(), 4)
+            .map_err(|source| crate::error::RunError::ExternalWrite { line, source })?;
+        Ok(es)
     }
 
     // [spec:cg3:req:robustness.cross-window-actions]

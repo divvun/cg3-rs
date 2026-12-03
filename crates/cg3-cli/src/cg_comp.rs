@@ -84,12 +84,15 @@ pub fn main_comp(args: &[String]) -> i32 {
     // DIVERGENCE: a `--prefix` in the grammar's CMDARGS applies, as vislcg3
     // applies it when it loads the text. The C++ cg-comp left it out, and
     // wrote a `.cg3b` vislcg3 then refused for a prefix that did not match.
-    let grammar = match CompiledGrammar::from_text(
-        &buffer,
-        &args[1],
-        FileResolver,
-        &LoadOptions::default(),
-    ) {
+    //
+    // [spec:cg3:req:embed.cli-external]
+    // Compiling runs nothing, so a grammar with EXTERNAL rules compiles; the
+    // loader that runs the `.cg3b` decides whether they may run.
+    let options = LoadOptions {
+        allow_external: true,
+        ..LoadOptions::default()
+    };
+    let grammar = match CompiledGrammar::from_text(&buffer, &args[1], FileResolver, &options) {
         Ok(g) => g,
         Err(e) => return fail(&e),
     };

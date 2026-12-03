@@ -56,7 +56,7 @@ public enum OptionalArgument: Sendable, Hashable, ExpressibleByBooleanLiteral, E
 /// The options vislcg3 applies to a grammar while it loads it, each named
 /// after its vislcg3 long option in lowerCamelCase: `--nrules-v X` is
 /// `nrulesV: "X"`. A `--prefix` in the grammar's `CMDARGS` applies as it does
-/// in vislcg3.
+/// in vislcg3. `allowExternal` is the package's own.
 public struct LoadOptions: Sendable, Hashable {
     /// Keep only the rules whose names this pattern matches.
     public var nrules: String?
@@ -67,18 +67,31 @@ public struct LoadOptions: Sendable, Hashable {
     public var vislcgCompat: Bool
     /// The mapping prefix, which a `.cg3b` must have been compiled with.
     public var prefix: Unicode.Scalar?
+    // [spec:cg3:req:swift.external+1]
+    /// Let the grammar's `EXTERNAL` rules run the commands they name, through
+    /// the shell and with the app's rights, where the platform lets an app
+    /// start a process. Without it, a grammar with an `EXTERNAL` rule throws
+    /// `invalidGrammar`: a grammar you did not write could run anything.
+    /// `CG3Compile` compiles such a grammar whatever this says, as `cg-comp`
+    /// does.
+    public var allowExternal: Bool
 
     /// The options given, and every other left off.
-    public init(nrules: String? = nil, nrulesV: String? = nil, vislcgCompat: Bool = false, prefix: Unicode.Scalar? = nil) {
+    public init(
+        nrules: String? = nil, nrulesV: String? = nil, vislcgCompat: Bool = false, prefix: Unicode.Scalar? = nil,
+        allowExternal: Bool = false
+    ) {
         self.nrules = nrules
         self.nrulesV = nrulesV
         self.vislcgCompat = vislcgCompat
         self.prefix = prefix
+        self.allowExternal = allowExternal
     }
 
     var bindings: CG3Bindings.LoadOptions {
         CG3Bindings.LoadOptions(
-            nrules: nrules, nrulesV: nrulesV, vislcgCompat: vislcgCompat, prefix: prefix.map(String.init))
+            nrules: nrules, nrulesV: nrulesV, vislcgCompat: vislcgCompat, prefix: prefix.map(String.init),
+            allowExternal: allowExternal)
     }
 }
 

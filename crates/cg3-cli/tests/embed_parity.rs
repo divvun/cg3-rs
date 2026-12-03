@@ -119,6 +119,15 @@ fn bad_option_fails_before_input_is_read() {
     assert!(!status.success());
 }
 
+/// The load options cg-comp and vislcg3 load a grammar under, which let
+/// T_External keep its `EXTERNAL` rule.
+fn as_the_tools_load() -> LoadOptions {
+    LoadOptions {
+        allow_external: true,
+        ..LoadOptions::default()
+    }
+}
+
 /// Every corpus grammar's source, by its path.
 fn corpus_grammars() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test");
@@ -190,7 +199,7 @@ fn cg_comp_writes_what_to_cg3b_returns() {
             &std::fs::read(&grammar).unwrap(),
             grammar.to_str().unwrap(),
             FileResolver,
-            &LoadOptions::default(),
+            &as_the_tools_load(),
         )
         .unwrap();
         let expected = (loaded.to_cg3b().unwrap(), loaded.companion().unwrap());
@@ -211,13 +220,13 @@ fn vislcg3_writes_what_the_library_writers_return() {
             &std::fs::read(&grammar).unwrap(),
             grammar.to_str().unwrap(),
             FileResolver,
-            &LoadOptions::default(),
+            &as_the_tools_load(),
         )
         .unwrap();
         let cg3b = scratch(&grammar, "in.cg3b");
         std::fs::write(&cg3b, text.to_cg3b().unwrap()).unwrap();
         let binary =
-            CompiledGrammar::from_cg3b(&text.to_cg3b().unwrap(), &LoadOptions::default()).unwrap();
+            CompiledGrammar::from_cg3b(&text.to_cg3b().unwrap(), &as_the_tools_load()).unwrap();
         for (path, loaded) in [(grammar.as_path(), &text), (cg3b.as_path(), &binary)] {
             let (text_out, binary_out) =
                 (scratch(&grammar, "out.cg3"), scratch(&grammar, "out.cg3b"));

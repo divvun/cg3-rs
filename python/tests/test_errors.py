@@ -53,9 +53,12 @@ def test_a_missing_file_raises_what_open_raises(tmp_path: Path) -> None:
 
 
 # [spec:cg3:req:python.errors/test]
+# [spec:cg3:req:python.external/test]
 def test_a_failed_run_leaves_the_grammar_usable() -> None:
     grammar = cg3.parse_grammar(
-        'DELIMITERS = "<.>" ;\nEXTERNAL ONCE "/no/such/program" (*) ;\n', "external.cg3"
+        'DELIMITERS = "<.>" ;\nEXTERNAL ONCE "/no/such/program" (*) ;\n',
+        "external.cg3",
+        options=cg3.LoadOptions(allow_external=True),
     )
     with pytest.raises(cg3.RunError, match="EXTERNAL"):
         grammar.apply(COHORT)

@@ -56,10 +56,12 @@ def test_the_package_writes_what_cg_comp_writes(
     monkeypatch.chdir(test)
     compiled = tmp_path / "comp.cg3b"
     comp = subprocess.run([tools.cg_comp, "grammar.cg3", compiled], capture_output=True)
+    # cg-comp compiles a grammar with EXTERNAL rules, which run nothing there.
+    allow = cg3.LoadOptions(allow_external=True)
     loads: dict[str, Callable[[], cg3.Grammar]] = {
-        "disk": lambda: cg3.load_grammar("grammar.cg3"),
+        "disk": lambda: cg3.load_grammar("grammar.cg3", options=allow),
         "memory": lambda: cg3.parse_grammar(
-            read(test / "grammar.cg3"), "grammar.cg3", files=siblings(test)
+            read(test / "grammar.cg3"), "grammar.cg3", files=siblings(test), options=allow
         ),
     }
     if comp.returncode != 0:
@@ -78,7 +80,7 @@ def test_the_package_writes_what_cg_comp_writes(
         assert companion(written) == companion(compiled), how
         assert grammar.to_cg3b() == cg3b, how
         assert grammar.to_text().encode("utf-8") == text, how
-    from_cg3b = cg3.read_grammar(cg3b).to_text().encode("utf-8")
+    from_cg3b = cg3.read_grammar(cg3b, options=allow).to_text().encode("utf-8")
     assert from_cg3b == grammar_out(tools, compiled, tmp_path / "binary.cg3")
 
 

@@ -18,8 +18,10 @@ pub struct Grammar {
 // [spec:cg3:req:wasm.grammar-load+1]
 // [spec:cg3:req:wasm.errors+1]
 // [spec:cg3:req:wasm.load-options]
+// [spec:cg3:req:wasm.no-process+1]
 /// Loads a `.cg3b` under the options in `options`, the JSON of a
-/// `LoadOptions` object.
+/// `LoadOptions` object. A grammar with an `EXTERNAL` rule is
+/// `invalid-grammar` unless they allow external programs.
 #[wasm_bindgen(js_name = readGrammar)]
 pub fn read_grammar(bytes: &[u8], options: &str) -> Result<Grammar, GlueError> {
     CompiledGrammar::from_cg3b(bytes, &parse_load_options(options)?)
@@ -105,16 +107,16 @@ pub struct Applied {
     pub warnings: Vec<String>,
 }
 
-// [spec:cg3:req:wasm.no-process]
+// [spec:cg3:req:wasm.no-process+1]
 // [spec:cg3:req:wasm.parity+2]
 // [spec:cg3:req:wasm.errors+1]
 /// Runs `grammar` on `input` through `CompiledGrammar::run`, the operation
 /// vislcg3 runs every grammar through, so the two write the same bytes;
 /// tests/parity.rs checks that over the corpus on the host, and
 /// js/test/parity.ts through the built package in every runtime. A failure is the library
-/// error's message, under `run-failed`; an `EXTERNAL` rule fails here, where
-/// its process would start, because a target without processes refuses to
-/// start one.
+/// error's message, under `run-failed`; an `EXTERNAL` rule of a grammar
+/// loaded with `allowExternal` fails here, where its process would start,
+/// because a target without processes refuses to start one.
 pub fn apply(
     grammar: &CompiledGrammar,
     input: &str,

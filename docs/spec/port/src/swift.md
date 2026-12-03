@@ -121,10 +121,14 @@ conventions for options, errors and logging.
 > both products. Whatever the settings, `apply` still returns its run's
 > warnings.
 
-> [spec:cg3:req:swift.external]
-> An `EXTERNAL` rule MUST start its process where the platform lets an app
-> start one, as on macOS. Where it does not, as on iOS, the run MUST fail
-> with `runFailed` and the error starting the process gives.
+> [spec:cg3:req:swift.external+1]
+> `LoadOptions` MUST offer `allowExternal`, the library's `allow_external`,
+> `false` by default. Without it, `Grammar(cg3b:options:)` MUST refuse a
+> grammar with an `EXTERNAL` rule, throwing `invalidGrammar` with the
+> library's message, which names the rule. With it, an `EXTERNAL` rule MUST
+> start its process where the platform lets an app start one, as on macOS.
+> Where it does not, as on iOS, the run MUST fail with `runFailed` and the
+> error starting the process gives.
 
 ## Compiling
 

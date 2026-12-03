@@ -170,6 +170,7 @@ def args_of(test: Path) -> list[str]:
 
 # [spec:cg3:req:python.parity/test]
 # [spec:cg3:req:python.load-options/test]
+# [spec:cg3:req:python.external/test]
 @pytest.mark.parametrize("test", corpus_tests(), ids=lambda d: d.name)
 def test_the_package_gives_vislcg3s_bytes(
     test: Path,
@@ -183,7 +184,8 @@ def test_the_package_gives_vislcg3s_bytes(
     if options.exempt is not None:
         pytest.skip(f"exempt: {options.exempt}")
     run_options = cg3.RunOptions(**options.kwargs)
-    load_options = cg3.LoadOptions(**options.load)
+    # vislcg3 runs every EXTERNAL rule, so the package is allowed to.
+    load_options = cg3.LoadOptions(**options.load, allow_external=True)
     textual = test / "grammar.cg3"
     compiled = scratch / f"{test.name}.cg3b"
     tools.compile(textual, compiled)

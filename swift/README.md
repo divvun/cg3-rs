@@ -85,7 +85,11 @@ try grammar.apply(to: "^word/word<notwanted>/word<wanted>$\n", options: options)
 ```
 
 `LoadOptions` holds the options `vislcg3` applies while it loads a grammar:
-`nrules`, `nrulesV`, `vislcgCompat` and `prefix`.
+`nrules`, `nrulesV`, `vislcgCompat` and `prefix`. An `EXTERNAL` rule runs a
+command through the shell, with the app's rights, so a grammar with one
+throws `invalidGrammar` naming the rule unless `allowExternal` is `true`.
+Allowed, the rule starts its process where the platform lets an app start
+one, as on macOS, and fails its run where it does not, as on iOS.
 
 ## The other tools
 

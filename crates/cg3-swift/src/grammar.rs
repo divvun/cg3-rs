@@ -44,9 +44,11 @@ pub struct ApplyResult {
 impl Grammar {
     // [spec:cg3:req:swift.grammar-load]
     // [spec:cg3:req:swift.load-options]
+    // [spec:cg3:req:swift.external+1]
     /// Loads the `.cg3b` `cg3b` under `options`. Bytes that are not a `.cg3b`
-    /// the library reads are `InvalidGrammar`; a load option it cannot use is
-    /// `InvalidArgument`.
+    /// the library reads are `InvalidGrammar`, as is a grammar with an
+    /// `EXTERNAL` rule that `options` do not allow; a load option it cannot
+    /// use is `InvalidArgument`.
     #[uniffi::constructor]
     pub fn new(cg3b: Vec<u8>, options: LoadOptions) -> Result<Arc<Grammar>, Cg3Error> {
         let options = load_options(options)?;
@@ -73,12 +75,13 @@ impl Grammar {
 
     // [spec:cg3:req:swift.apply]
     // [spec:cg3:req:swift.errors]
-    // [spec:cg3:req:swift.external]
+    // [spec:cg3:req:swift.external+1]
     /// Runs the grammar on `input` through `CompiledGrammar::run`, the
     /// operation vislcg3 runs every grammar through, so the two write the same
     /// bytes. A failed run is `RunFailed`, and the grammar stays usable. An
-    /// `EXTERNAL` rule starts its process through `std::process`, which fails
-    /// where the platform lets no app start one, failing the run.
+    /// `EXTERNAL` rule, in a grammar loaded with `allow_external`, starts its
+    /// process through `std::process`, which fails where the platform lets no
+    /// app start one, failing the run.
     pub fn apply(&self, input: String, options: ApplyOptions) -> Result<ApplyResult, Cg3Error> {
         let (ran, warnings) = collecting(|| self.inner.run(input.as_bytes(), &options.into()));
         Ok(ApplyResult {

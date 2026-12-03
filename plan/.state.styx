@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T09:53:08.469356Z
+last_sync_at 2026-12-03T10:40:01.538295Z
 
 rule_versions (
     {id cg-comp.end-program-fn, version 3}
@@ -28,8 +28,11 @@ rule_versions (
     {id diagnostics.span, version 0}
     {id diagnostics.wire-frozen, version 0}
     {id embed.cli-compiles-through, version 0}
+    {id embed.cli-external, version 0}
     {id embed.cli-runs-through, version 1}
     {id embed.convert, version 0}
+    {id embed.external-refused, version 0}
+    {id embed.external-run, version 0}
     {id embed.grammar-options, version 0}
     {id embed.include-refusal, version 0}
     {id embed.include-resolver, version 0}
@@ -85,6 +88,7 @@ rule_versions (
     {id options.options.options, version 0}
     {id python.apply, version 1}
     {id python.errors, version 0}
+    {id python.external, version 0}
     {id python.grammar-load, version 0}
     {id python.includes, version 0}
     {id python.load-options, version 0}
@@ -129,7 +133,7 @@ rule_versions (
     {id swift.compile-parity, version 0}
     {id swift.concurrency, version 0}
     {id swift.errors, version 0}
-    {id swift.external, version 0}
+    {id swift.external, version 1}
     {id swift.grammar-load, version 0}
     {id swift.linking, version 0}
     {id swift.load-options, version 0}
@@ -162,7 +166,7 @@ rule_versions (
     {id wasm.load-options, version 0}
     {id wasm.logging, version 0}
     {id wasm.module, version 3}
-    {id wasm.no-process, version 0}
+    {id wasm.no-process, version 1}
     {id wasm.parity, version 2}
     {id wasm.read-only-core, version 0}
     {id wasm.tools, version 0}
@@ -175,6 +179,7 @@ derived_priorities (
     {id all-tools-version-banner.port-spec, priority 3, derived_at 2026-08-14T10:13:48.791798Z}
     {id all-tools-version-banner.spec, priority 2, derived_at 2026-08-14T10:13:48.791798Z}
     {id deicu-finish, priority 0, derived_at 2026-09-25T12:37:31.315056Z}
+    {id external-programs, priority 3, derived_at 2026-12-03T10:33:06.717793Z}
     {id grammar-phases.conv-flags, priority 0, derived_at 2026-09-24T22:43:38.453087Z}
     {id grammar-phases.core-type, priority 1, derived_at 2026-09-24T22:43:38.453087Z}
     {id grammar-phases.load-hardening, priority 2, derived_at 2026-09-25T17:42:16.830243Z}
@@ -446,6 +451,31 @@ impl_evidence (
         {impl_name target-impl, rule errors.layered}
     ), rule_versions_seen (
         {id errors.layered, version 0}
+    )}
+    {id external-programs, covered_rules (
+        embed.cli-external
+        embed.external-refused
+        embed.external-run
+        python.external
+        swift.external
+        wasm.no-process
+    ), covered_claims (
+        {impl_name js-impl, rule wasm.no-process}
+        {impl_name py-impl, rule python.external}
+        {impl_name swift-impl, rule swift.external}
+        {impl_name target-impl, rule embed.cli-external}
+        {impl_name target-impl, rule embed.external-refused}
+        {impl_name target-impl, rule embed.external-run}
+        {impl_name target-impl, rule python.external}
+        {impl_name target-impl, rule swift.external}
+        {impl_name target-impl, rule wasm.no-process}
+    ), rule_versions_seen (
+        {id embed.cli-external, version 0}
+        {id embed.external-refused, version 0}
+        {id embed.external-run, version 0}
+        {id python.external, version 0}
+        {id swift.external, version 1}
+        {id wasm.no-process, version 1}
     )}
     {id fix-tag-union-reflow, covered_rules (
         grammar-applicator-reflow.cg3.grammar-applicator.add-tag-to-reading-fn
@@ -850,7 +880,6 @@ impl_evidence (
         swift.apply
         swift.concurrency
         swift.errors
-        swift.external
         swift.grammar-load
         swift.load-options
         swift.logging
@@ -869,7 +898,6 @@ impl_evidence (
         {impl_name target-impl, rule swift.apply}
         {impl_name target-impl, rule swift.concurrency}
         {impl_name target-impl, rule swift.errors}
-        {impl_name target-impl, rule swift.external}
         {impl_name target-impl, rule swift.grammar-load}
         {impl_name target-impl, rule swift.load-options}
         {impl_name target-impl, rule swift.logging}
@@ -879,7 +907,6 @@ impl_evidence (
         {id swift.apply, version 0}
         {id swift.concurrency, version 0}
         {id swift.errors, version 0}
-        {id swift.external, version 0}
         {id swift.grammar-load, version 0}
         {id swift.load-options, version 0}
         {id swift.logging, version 0}
@@ -1108,13 +1135,10 @@ impl_evidence (
     )}
     {id wasm.bindings, covered_rules (
         wasm.apply
-        wasm.no-process
     ), covered_claims (
         {impl_name target-impl, rule wasm.apply}
-        {impl_name target-impl, rule wasm.no-process}
     ), rule_versions_seen (
         {id wasm.apply, version 1}
-        {id wasm.no-process, version 0}
     )}
     {id wasm.cli-crate, covered_rules (
         crate-split.cli

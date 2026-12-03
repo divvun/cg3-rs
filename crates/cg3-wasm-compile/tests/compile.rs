@@ -165,6 +165,36 @@ fn to_text_is_what_the_library_writes() {
     }
 }
 
+/// The module writes grammars and never runs them, so one with an `EXTERNAL`
+/// rule compiles to cg-comp's `.cg3b`, and writes as text, whatever the load
+/// options say.
+// [spec:cg3:req:embed.cli-external/test]
+#[test]
+fn an_external_rule_compiles_as_with_cg_comp() {
+    let grammar = corpus("T_External/grammar.cg3");
+    let source = String::from_utf8(read(&grammar)).expect("UTF-8");
+    let name = grammar.to_str().expect("a UTF-8 path");
+    let compiled = compile(
+        &source,
+        name,
+        MemoryResolver::default(),
+        &LoadOptions::default(),
+    )
+    .expect("compiles");
+    let allow = LoadOptions {
+        allow_external: true,
+        ..LoadOptions::default()
+    };
+    let expected = CompiledGrammar::from_text(&read(&grammar), name, FileResolver, &allow)
+        .expect("the library loads it, allowed");
+    assert_eq!(compiled.cg3b, expected.to_cg3b().expect("writes"));
+    let loaded = CompiledGrammar::from_cg3b(&compiled.cg3b, &allow).expect("loads, allowed");
+    assert_eq!(
+        to_text(&compiled.cg3b).expect("writes text"),
+        loaded.to_text()
+    );
+}
+
 /// Relabel rules read as cg-relabel reads its rule file: the same rules as
 /// text or as a `.cg3b` relabel a grammar to the library's bytes.
 // [spec:cg3:req:wasm.compile/test]

@@ -404,7 +404,11 @@ pub fn main_run(args: &[String]) -> i32 {
         // [spec:cg3:req:embed.cli-runs-through+1]
         // One grammar, two holders, and this is the seam a host repeats N times:
         // every extra pipeline costs an overlay, not a grammar.
+        //
+        // [spec:cg3:req:embed.cli-external]
+        // vislcg3 runs a grammar's EXTERNAL rules, as the C++ tool does.
         let run = match cg3::embed::CompiledGrammar::from(Arc::clone(&grammar))
+            .allowing_external()
             .prepare(&options, context)
         {
             Ok(run) => run,

@@ -105,6 +105,41 @@ resolver that serves only its own files and refuses every other name.
 > after the `INCLUDE` is read, in that source or in any source that includes
 > it, so the resolver's error is the last error the parse reports.
 
+## External programs
+
+An `EXTERNAL` rule names a command, and vislcg3 runs it through the shell, with
+the rights of the process, when the rule first applies. A grammar a host did not
+write, such as one shipped in a language bundle, could run anything that way.
+So the library runs those commands only for a caller that allows it, and the
+tools allow it, as vislcg3 does.
+
+> [spec:cg3:req:embed.external-refused]
+> `LoadOptions` MUST carry `allow_external`: whether the grammar may run the
+> programs its `EXTERNAL` rules name. It MUST be `false` unless the caller sets
+> it, and no vislcg3 option or `CMDARGS` sets it. While it is `false`,
+> `CompiledGrammar::from_cg3b` and `CompiledGrammar::from_text` MUST fail a
+> grammar that keeps an `EXTERNAL` rule once the `--nrules` filters have
+> applied, with a grammar error naming the first such rule: its name, when it
+> has one; its line, or that the `.cg3b` records none; the source it is written
+> in, for a grammar loaded from text; and the command it would run.
+
+> [spec:cg3:req:embed.external-run]
+> A run MUST NOT start the program an `EXTERNAL` rule names unless running it
+> was allowed: by `allow_external` when the grammar was loaded, by
+> `CompiledGrammar::allowing_external` for a grammar made a `CompiledGrammar`
+> some other way, or by `EngineConfig::allow_external` for a
+> `GrammarApplicator` its caller drives, which is `false` when it is made. A
+> rule that would start one otherwise MUST fail the run with an error naming
+> its line. No option a run reads, from the caller or from the grammar's
+> `CMDARGS`, may allow it.
+
+> [spec:cg3:req:embed.cli-external]
+> vislcg3 and cg-proc MUST allow every grammar they run to start the programs
+> its `EXTERNAL` rules name, as the C++ tools do, and cg-comp MUST compile a
+> grammar with `EXTERNAL` rules. The packages' compile entry points, which
+> write grammars and never run them, MUST load as cg-comp does, whatever load
+> options they are given.
+
 ## Writing a grammar
 
 The writers in the C++ change the grammar they write: the textual writer names

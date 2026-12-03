@@ -640,6 +640,34 @@ fn rules_carry_what_their_type_needs() {
     ));
 }
 
+/// An `EXTERNAL` rule whose `.cg3b` records no line is refused all the same,
+/// and the error says the line is not recorded.
+// [spec:cg3:req:embed.external-refused/test]
+#[test]
+fn an_external_rule_without_a_line_is_refused() {
+    let mut m = Cg3b::decode(&compile(
+        "DELIMITERS = \"<.>\" ;\nSECTION\nEXTERNAL ONCE ./anything (*) ;\n",
+    ));
+    let external = cg3::strings::Keywords::KExternalOnce as u32;
+    let i = m
+        .rules
+        .iter()
+        .position(|r| r.head.u32(1) == external)
+        .unwrap();
+    m.rules[i].head.clear(2);
+    let loaded =
+        cg3::embed::CompiledGrammar::from_cg3b(&m.encode(), &cg3::embed::LoadOptions::default());
+    let Err(Cg3Error::Grammar(refused @ GrammarError::ExternalRefused { line: None, .. })) = loaded
+    else {
+        panic!("not refused for its EXTERNAL rule");
+    };
+    assert_eq!(
+        refused.to_string(),
+        "EXTERNAL rule, on a line the .cg3b does not record, would run `./anything`, \
+         and the grammar was not loaded with external programs allowed"
+    );
+}
+
 /// Cycles grammar source cannot write: a set among its own members, tests
 /// that OR or LINK back to themselves, a rule among its own WITH sub-rules.
 // [spec:cg3:req:robustness.binary-grammar-validated/test]

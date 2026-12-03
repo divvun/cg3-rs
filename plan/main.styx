@@ -3266,7 +3266,7 @@ children (
                 title "Add crates/cg3-wasm, wasm-bindgen glue over the load-and-run API: Grammar.fromBytes, info, apply with camelCase run options and the run's warnings, free; failures thrown as Errors without trapping; EXTERNAL rules fail where their process would start"
                 kind @feat
                 implements {
-                    target-impl ([spec:cg3:req:wasm.apply] [spec:cg3:req:wasm.no-process])
+                    target-impl ([spec:cg3:req:wasm.apply])
                 }
                 deps (wasm.embed-api wasm.target-32bit)
                 log (
@@ -4405,7 +4405,6 @@ children (
                         [spec:cg3:req:swift.errors]
                         [spec:cg3:req:swift.concurrency]
                         [spec:cg3:req:swift.logging]
-                        [spec:cg3:req:swift.external]
                     )
                 }
                 deps (swift-package.spec)
@@ -4530,6 +4529,46 @@ children (
                 author "brendan@necessary.nu"
                 kind @note
                 text "Found while delivering, not fixed here. An include resolver closes only the INCLUDE route from a grammar to the host. An EXTERNAL rule still runs `sh -c` (cmd /C on Windows) on text the grammar supplies, at run time, through any run of the library (grammar_applicator/run_rules/dispatch.rs, process.rs Process::start), for a grammar loaded from text or from a .cg3b alike, and no RunOptions or LoadOptions field turns it off. A host running grammars it did not write, such as divvun-runtime with a language bundle's disambiguator, therefore still lets that grammar execute any command. Closing it needs its own rule and node: a run option, or a hook like the include resolver, that refuses or serves EXTERNAL commands. Also noted: CompiledGrammar::from_text takes `impl IncludeResolver + 'static`, because TextualParser boxes it, so a host resolver cannot borrow the host's state and holds an Arc or owned data instead."
+            }
+        )
+    }
+
+    {
+        id external-programs
+        title "Let the embedder decide whether a grammar may run programs: LoadOptions::allow_external, false by default, fails the load of a grammar with an EXTERNAL rule, naming the rule, its line and its source, and a run starts no program unless its grammar was allowed to; vislcg3, cg-proc and cg-comp allow it, and the Python, JavaScript and Swift packages offer the option"
+        kind @fix
+        implements {
+            js-impl ([spec:cg3:req:wasm.no-process])
+            py-impl ([spec:cg3:req:python.external])
+            swift-impl ([spec:cg3:req:swift.external])
+            target-impl (
+                [spec:cg3:req:embed.external-refused]
+                [spec:cg3:req:embed.external-run]
+                [spec:cg3:req:embed.cli-external]
+                [spec:cg3:req:wasm.no-process]
+                [spec:cg3:req:swift.external]
+                [spec:cg3:req:python.external]
+            )
+        }
+        deps (
+            idioms.load-options
+            tool-surface.proc
+            wasm.bindings
+            swift-package.runtime
+        )
+        log (
+            {
+                at 2026-12-03T10:13:25.721651Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-03T10:29:44.164577Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "Audit of other paths from grammar text to process starts or file writes. Through cg3::embed there are none besides EXTERNAL: a run merges the grammar's CMDARGS and CMDARGS-OVERRIDE into its option table, but set_options and prepare read no path from it, and INCLUDE only reads, through the caller's resolver. The vislcg3 tool has one: it merges the grammar's CMDARGS into the table it reads --grammar-out and --grammar-bin from after the run, so a grammar with `CMDARGS += --grammar-out /some/path ;` makes vislcg3 overwrite that path with the grammar's text (checked by hand), and --grammar-bin likewise writes a .cg3b there; a CMDARGS-OVERRIDE --profile also moves the profile database a user's own --profile asked for. Not changed here: the tools are vislcg3-compatible and keep their behaviour, and the fix (vislcg3 ignoring output paths a grammar sets) is a vislcg3 behaviour decision for the operator. Separately, node js/build.mjs fails its read-only-core check on origin/main already (since 86c563f7): the main module links <UnreadableInclude as Error>::source from textual_parser::includes, through ParseErrorKind::IncludeUnreadable's #[source]."
             }
         )
     }

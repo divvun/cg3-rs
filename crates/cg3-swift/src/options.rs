@@ -32,7 +32,8 @@ impl From<StreamFormat> for Format {
 }
 
 // [spec:cg3:req:swift.load-options]
-/// The options vislcg3 applies to a grammar while it loads it.
+/// The options vislcg3 applies to a grammar while it loads it, and whether
+/// the grammar may run programs.
 #[derive(Clone, Debug, Default, uniffi::Record)]
 pub struct LoadOptions {
     pub nrules: Option<String>,
@@ -40,6 +41,8 @@ pub struct LoadOptions {
     pub vislcg_compat: bool,
     /// One character, which Swift gives as a `Unicode.Scalar`.
     pub prefix: Option<String>,
+    // [spec:cg3:req:swift.external+1]
+    pub allow_external: bool,
 }
 
 // [spec:cg3:req:swift.load-options]
@@ -56,6 +59,7 @@ pub fn load_options(given: LoadOptions) -> Result<cg3::embed::LoadOptions, Cg3Er
         nrules: given.nrules,
         nrules_v: given.nrules_v,
         vislcg_compat: given.vislcg_compat,
+        allow_external: given.allow_external,
     })
 }
 

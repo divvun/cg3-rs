@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -90,6 +91,30 @@ def test_load_options_reach_every_loader(tools: Tools, tmp_path: Path) -> None:
     ):
         assert runs_as_expected(grammar, "T_NRules")
     assert not runs_as_expected(cg3.load_grammar(textual), "T_NRules")
+
+
+# [spec:cg3:req:python.external/test]
+def test_an_external_rule_loads_only_when_allowed(tools: Tools, tmp_path: Path) -> None:
+    source = 'DELIMITERS = "<.>" ;\nSECTION\nEXTERNAL ONCE ./runs-anything (*) ;\n'
+    textual = tmp_path / "external.cg3"
+    textual.write_text(source, encoding="utf-8")
+    compiled = tmp_path / "external.cg3b"
+    data = tools.compile(textual, compiled)
+    loads: list[Callable[[], cg3.Grammar]] = [
+        lambda: cg3.parse_grammar(source, "external.cg3"),
+        lambda: cg3.load_grammar(textual),
+        lambda: cg3.read_grammar(data),
+        lambda: cg3.load_grammar(compiled),
+    ]
+    for load in loads:
+        with pytest.raises(cg3.GrammarError, match="^EXTERNAL rule on line 3 .*`./runs-anything`"):
+            load()
+    allow = cg3.LoadOptions(allow_external=True)
+    assert repr(allow) == "LoadOptions(allow_external=True)"
+    assert cg3.parse_grammar(source, "external.cg3", options=allow).info().rules == 1
+    assert cg3.read_grammar(data, options=allow).info().rules == 1
+    with pytest.raises(TypeError, match="allow_external"):
+        cg3.LoadOptions(allow_external="yes")  # type: ignore[arg-type]
 
 
 # [spec:cg3:req:python.load-options/test]

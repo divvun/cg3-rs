@@ -16,6 +16,7 @@ from cg3._cg3 import (
 
 
 # [spec:cg3:req:python.load-options]
+# [spec:cg3:req:python.external]
 @dataclass(frozen=True, kw_only=True, slots=True, repr=False)
 class LoadOptions:
     """The options vislcg3 applies to a grammar while it loads it, each named
@@ -26,6 +27,11 @@ class LoadOptions:
     mapping prefix, one character, which a ``.cg3b`` must have been compiled
     with. A ``--prefix`` in the grammar's CMDARGS applies as it does in vislcg3.
 
+    ``allow_external`` lets the grammar's EXTERNAL rules run the commands they
+    name, through the shell and with the rights of the process, as vislcg3
+    runs them. Without it, a grammar with an EXTERNAL rule raises GrammarError:
+    a grammar you did not write could run anything.
+
     The fields are checked when the options are made: a pattern must compile
     as vislcg3 compiles it.
     """
@@ -34,6 +40,7 @@ class LoadOptions:
     nrules_v: str | None = None
     vislcg_compat: bool = False
     prefix: str | None = None
+    allow_external: bool = False
 
     def __post_init__(self) -> None:
         _check_load_options(self)

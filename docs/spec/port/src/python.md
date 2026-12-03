@@ -4,7 +4,7 @@
 pyo3 binding over the load-and-run API, so a run is the library's own code on
 the host and not WebAssembly. A Python process has files and can start
 processes, so the package loads textual grammars as well as compiled ones, and
-it runs `EXTERNAL` rules.
+it runs `EXTERNAL` rules for a caller that allows them.
 
 The surface follows `@divvun/cg3` where Python allows: the same operations,
 the same options and the same results. It differs where Python has a
@@ -89,6 +89,13 @@ function the tool calls.
 > `LoadOptions`. `cg3.LoadOptions` MUST be a frozen dataclass with a
 > keyword-only field for each load option, named after its vislcg3 long option
 > in snake_case, and MUST check its fields when it is made.
+
+> [spec:cg3:req:python.external]
+> `cg3.LoadOptions` MUST offer `allow_external`, the library's
+> `allow_external`, `False` by default. Without it, a load of a grammar with an
+> `EXTERNAL` rule MUST raise `cg3.GrammarError` with the library's message,
+> which names the rule. With it, an `EXTERNAL` rule MUST start its process as
+> it does under vislcg3.
 
 > [spec:cg3:req:python.includes]
 > `parse_grammar` MUST take a keyword-only `files`, a mapping from names to

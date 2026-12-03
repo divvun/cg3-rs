@@ -230,7 +230,10 @@ def test_a_failed_tool_raises_the_named_error() -> None:
         cg3.convert(RESERVED, cg3.ConvertOptions(parse_dep=True))
     with pytest.raises(cg3.RunError, match="out of range"):
         cg3.mwesplit(RESERVED)
-    external = cg3.parse_grammar('DELIMITERS = "<.>" ;\nEXTERNAL ONCE "/no/such/program" (*) ;\n')
+    external = cg3.parse_grammar(
+        'DELIMITERS = "<.>" ;\nEXTERNAL ONCE "/no/such/program" (*) ;\n',
+        options=cg3.LoadOptions(allow_external=True),
+    )
     with pytest.raises(cg3.RunError, match="EXTERNAL"):
         external.proc('"<a>"\n\t"a" N\n', cg3.ProcOptions(stream_format="cg"))
     assert external.info().rules == 1

@@ -355,6 +355,13 @@ pub struct EngineConfig {
     /// Defaults to [`STDIN_SOURCE_NAME`], which is the truth for a stream with
     /// no file behind it.
     pub input_name: String,
+
+    // [spec:cg3:req:embed.external-run]
+    /// ADDED — no C++ analog. Whether an `EXTERNAL` rule may start the program
+    /// it names, which runs through the shell with the rights of the process.
+    /// `false` until the caller sets it: `set_options` never does, so neither
+    /// a run option nor a grammar's `CMDARGS` can.
+    pub allow_external: bool,
 }
 
 /// What a runtime diagnostic calls an input stream with no file behind it.
@@ -441,6 +448,7 @@ impl EngineConfig {
 
             text_delimiters: Default::default(),
             input_name: STDIN_SOURCE_NAME.to_string(),
+            allow_external: false,
         }
     }
 }

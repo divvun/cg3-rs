@@ -75,8 +75,13 @@ The `input` and `output` formats are `"cg"` (the default), `"niceline"`,
 `"apertium"`, `"fst"`, `"plain"` and `"jsonl"`. An option the package does not
 know throws `Cg3Error` with code `invalid-argument`, and the message lists the
 ones it does. The options a grammar sets with `CMDARGS` apply as they do in
-`vislcg3`. An `EXTERNAL` rule fails its run, since there is no process to
-start.
+`vislcg3`.
+
+`readGrammar(bytes, options?)` takes the load options `vislcg3` applies,
+named the same way (`nrules`, `nrulesV`, `vislcgCompat`, `prefix`), and
+`allowExternal`. A grammar with an `EXTERNAL` rule, which runs a program,
+throws `invalid-grammar` naming the rule unless `allowExternal` is `true`,
+and with it the rule fails its run, since there is no process to start.
 
 ## Compiling grammars
 

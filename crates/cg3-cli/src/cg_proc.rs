@@ -403,8 +403,10 @@ pub fn main_proc(args: &[String]) -> i32 {
     let input_path: Option<&String> = args.get(optind + 1);
     let output_path: Option<&String> = args.get(optind + 2);
 
+    // [spec:cg3:req:embed.cli-external]
+    // cg-proc runs a grammar's EXTERNAL rules, as the C++ tool does.
     let grammar = match load_grammar(grammar_path, head) {
-        Ok(g) => CompiledGrammar::from(g),
+        Ok(g) => CompiledGrammar::from(g).allowing_external(),
         Err(code) => return code,
     };
 

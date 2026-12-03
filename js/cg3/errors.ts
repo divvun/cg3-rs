@@ -14,7 +14,8 @@
  * here:
  * - `invalid-argument`: an argument or run option the package cannot use,
  *   such as bytes that are not a `Uint8Array`, or an option it does not know.
- * - `invalid-grammar`: bytes that are not a `.cg3b` the library reads. The
+ * - `invalid-grammar`: bytes that are not a `.cg3b` the library reads, or a
+ *   grammar with an `EXTERNAL` rule loaded without `allowExternal`. The
  *   message is the library's.
  * - `run-failed`: a run the library reports as failed, such as one that
  *   reaches an `EXTERNAL` rule. The message is the library's. The grammar
