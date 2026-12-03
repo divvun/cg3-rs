@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T11:03:27.050845Z
+last_sync_at 2026-12-03T11:30:01.742673Z
 
 rule_versions (
     {id cg-comp.end-program-fn, version 3}
@@ -82,6 +82,7 @@ rule_versions (
     {id jsonl-applicator.cg3.jsonl-applicator.print-variables-fn, version 1}
     {id jsonl-applicator.cg3.jsonl-applicator.run-grammar-on-text-fn, version 2}
     {id jsonl-applicator.cg3.write-json-line-fn, version 0}
+    {id main.cmdargs-no-paths, version 0}
     {id main.divvun-version-banner, version 2}
     {id main.main-fn, version 3}
     {id options-conv.options-conv.options, version 0}
@@ -178,6 +179,7 @@ derived_priorities (
     {id all-tools-version-banner.impl, priority 3, derived_at 2026-08-14T10:13:48.791798Z}
     {id all-tools-version-banner.port-spec, priority 3, derived_at 2026-08-14T10:13:48.791798Z}
     {id all-tools-version-banner.spec, priority 2, derived_at 2026-08-14T10:13:48.791798Z}
+    {id cmdargs-paths, priority 3, derived_at 2026-12-03T11:22:49.674746Z}
     {id deicu-finish, priority 0, derived_at 2026-09-25T12:37:31.315056Z}
     {id external-programs, priority 3, derived_at 2026-12-03T10:33:06.717793Z}
     {id grammar-phases.conv-flags, priority 0, derived_at 2026-09-24T22:43:38.453087Z}
@@ -418,6 +420,13 @@ impl_evidence (
         {id cg-proc.main-fn, version 1}
         {id cg-relabel.end-program-fn, version 3}
         {id tools.divvun-version-banner, version 2}
+    )}
+    {id cmdargs-paths, covered_rules (
+        main.cmdargs-no-paths
+    ), covered_claims (
+        {impl_name target-impl, rule main.cmdargs-no-paths}
+    ), rule_versions_seen (
+        {id main.cmdargs-no-paths, version 0}
     )}
     {id errors-idiomatic.cli, covered_rules (
         errors.exit-codes-at-cli

@@ -590,6 +590,20 @@ pub fn options() -> OptionsTable {
     ]
 }
 
+// [spec:cg3:req:main.cmdargs-no-paths]
+/// The options that name a file to read or write. Only whoever runs a grammar
+/// may give them: the merge of a grammar's own `CMDARGS` and
+/// `CMDARGS-OVERRIDE` leaves each of them out.
+pub const FILE_OPTIONS: [Opt; 7] = [
+    Opt::Grammar,
+    Opt::GrammarOut,
+    Opt::GrammarBin,
+    Opt::Stdin,
+    Opt::Stdout,
+    Opt::Stderr,
+    Opt::Profiling,
+];
+
 // `options_t options_default = options;` and the other copies. Constructor
 // functions (see module NOTE); each returns a fresh clone of the base table.
 pub fn options_default() -> OptionsTable {

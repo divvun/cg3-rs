@@ -41,6 +41,7 @@ use crate::grammar_applicator::{GrammarApplicator, STDIN_SOURCE_NAME, StreamForm
 use crate::grammar_writer::GrammarWriter;
 use crate::igrammar_parser::IGrammarParser;
 use crate::options::{Opt, OptionsTable};
+use crate::options_parser::IgnoredFileOption;
 use crate::profiler::Profiler;
 use crate::strings::Keywords::{KExternal, KExternalAlways, KExternalOnce};
 use crate::tag_regex::{TagRegex, compile_tag_regex};
@@ -151,12 +152,14 @@ pub fn rule_filter(pattern: &str, flag: &'static str) -> Result<TagRegex, Gramma
 /// either phase a loader returns: merges the options the grammar carries into
 /// `options`, as it merges them with its command line, and applies the
 /// `--prefix` either gives. A `.cg3b` keeps the prefix it was compiled with.
+/// Returns the options the grammar gave that the merge left out, because they
+/// name a file.
 pub fn merge_load_options<P: Phase>(
     grammar: &mut GrammarCore<P>,
     options: &mut OptionsTable,
     already_forced: Option<&OptionsTable>,
-) -> Result<(), GrammarError> {
-    crate::options_parser::merge_grammar_options(
+) -> Result<Vec<IgnoredFileOption>, GrammarError> {
+    let ignored = crate::options_parser::merge_grammar_options(
         options,
         &grammar.cmdargs,
         &grammar.cmdargs_override,
@@ -170,7 +173,7 @@ pub fn merge_load_options<P: Phase>(
         }
         grammar.mapping_prefix = prefix;
     }
-    Ok(())
+    Ok(ignored)
 }
 
 /// A stream format, as vislcg3's `--in-*` and `--out-*` options name them.

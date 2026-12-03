@@ -177,6 +177,39 @@ pub fn parse_opts_env(which: &str, where_: &mut [cg3::options::ArgOption]) {
     }
 }
 
+// [spec:cg3:req:main.cmdargs-no-paths]
+/// Warn of each option `grammar`'s `CMDARGS` or `CMDARGS-OVERRIDE` gave that
+/// the merge left out because it names a file, naming the option and where
+/// the statement giving it is written. `grammar_path` is the file the grammar
+/// was read from: it names a `.cg3b`, whose statements have no line.
+pub(crate) fn warn_ignored_file_options<P: cg3::grammar::Phase>(
+    grammar: &cg3::grammar::GrammarCore<P>,
+    grammar_path: &str,
+    ignored: &[cg3::options_parser::IgnoredFileOption],
+) {
+    use cg3::options_parser::CmdargsStatement;
+    let table = cg3::options::options();
+    for ignored in ignored {
+        let at = match ignored.statement {
+            CmdargsStatement::Cmdargs => grammar.cmdargs_at,
+            CmdargsStatement::CmdargsOverride => grammar.cmdargs_override_at,
+        };
+        let place = match at {
+            Some(at) => {
+                let source = grammar.source_names.get(at.source as usize);
+                let file = source.map_or(grammar_path, String::as_str);
+                format!("on line {} of {file}", at.line)
+            }
+            None => format!("in {grammar_path}, which records no line"),
+        };
+        tracing::warn!(
+            "Warning: Ignoring --{} from {} {place}: only the command line can name a file to read or write.",
+            table[ignored.option as usize].long_name.unwrap_or_default(),
+            ignored.statement.keyword(),
+        );
+    }
+}
+
 // --- Divvun package identity ---------------------------------------------------
 
 // [spec:cg3:req:crate-split.one-version]

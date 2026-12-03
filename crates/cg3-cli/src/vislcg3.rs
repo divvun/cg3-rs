@@ -276,7 +276,9 @@ pub fn main_run(args: &[String]) -> i32 {
         }
         let mut g = parser.grammar;
         g.verbosity_level = verbosity_level;
-        if let Err(code) = apply_grammar_options(&mut g, &mut options, &options_override) {
+        if let Err(code) =
+            apply_grammar_options(&mut g, &grammar_path, &mut options, &options_override)
+        {
             return code;
         }
         if verbose {
@@ -335,7 +337,9 @@ pub fn main_run(args: &[String]) -> i32 {
 
         let mut g = parser.grammar;
         g.verbosity_level = verbosity_level;
-        if let Err(code) = apply_grammar_options(&mut g, &mut options, &options_override) {
+        if let Err(code) =
+            apply_grammar_options(&mut g, &grammar_path, &mut options, &options_override)
+        {
             return code;
         }
         if verbose {
@@ -468,14 +472,20 @@ fn input_name(options: &cg3::options::OptionsTable) -> String {
     cg3::grammar_applicator::STDIN_SOURCE_NAME.to_string()
 }
 
-/// [`cg3::embed::merge_load_options`] for `main_run`. `Err` is the exit code.
+// [spec:cg3:req:main.cmdargs-no-paths]
+/// [`cg3::embed::merge_load_options`] for `main_run`, warning of each option
+/// the grammar gave that the merge left out because it names a file. `Err` is
+/// the exit code.
 fn apply_grammar_options<P: Phase>(
     grammar: &mut GrammarCore<P>,
+    grammar_path: &str,
     options: &mut OptionsTable,
     options_override: &OptionsTable,
 ) -> Result<(), i32> {
-    cg3::embed::merge_load_options(grammar, options, Some(options_override))
-        .map_err(|e| fail(&e.into()))
+    let ignored = cg3::embed::merge_load_options(grammar, options, Some(options_override))
+        .map_err(|e| fail(&e.into()))?;
+    super::warn_ignored_file_options(grammar, grammar_path, &ignored);
+    Ok(())
 }
 
 // [spec:cg3:req:embed.cli-compiles-through]

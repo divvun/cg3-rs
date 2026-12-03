@@ -835,6 +835,11 @@ impl TextualParser {
                 return Err(self.error_near(*pos));
             }
         } else if let Some(icn) = self.match_cmdargs(buf, *pos) {
+            // [spec:cg3:req:main.cmdargs-no-paths]
+            let at = crate::grammar::SourceLine {
+                source: ui32(self.cur_source),
+                line: self.grammar.lines,
+            };
             *pos += icn;
             self.grammar.lines += skipws_chars(buf, pos, '+', '\0', false);
             if buf[*pos] != '+' || buf[*pos + 1] != '=' {
@@ -853,8 +858,10 @@ impl TextualParser {
             let args: String = buf[s..*pos].iter().collect();
             if icn == 16 {
                 self.grammar.cmdargs_override = args;
+                self.grammar.cmdargs_override_at = Some(at);
             } else {
                 self.grammar.cmdargs = args;
+                self.grammar.cmdargs_at = Some(at);
             }
             self.grammar.lines += skipws_chars(buf, pos, ';', '\0', false);
             if buf[*pos] != ';' {

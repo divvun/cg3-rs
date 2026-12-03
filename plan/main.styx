@@ -4602,4 +4602,29 @@ children (
             }
         )
     }
+
+    {
+        id cmdargs-paths
+        title "Take the files vislcg3 and cg-proc read and write only from their own command line: an option a grammar's CMDARGS or CMDARGS-OVERRIDE give that names a file (--grammar, --grammar-out, --grammar-bin, --profile, --stdin, --stdout, --stderr) is ignored with a warning naming the option and the grammar line, and every other option a grammar gives still applies"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:req:main.cmdargs-no-paths])
+        }
+        deps (external-programs)
+        log (
+            {
+                at 2026-12-03T11:13:58.487154Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-03T11:22:57.249469Z
+                author "brendan@necessary.nu"
+                kind @decision
+                text "Operator decision, asked after external-programs' audit: vislcg3 ignores output paths a grammar sets. Scope taken from the option table: every option that names a file to read or write, which is --grammar, --grammar-out, --grammar-bin, --profile, --stdin, --stdout and --stderr (cg3::options::FILE_OPTIONS). The library's merge_grammar_options leaves them out and returns them, so the library's own runs drop them silently (nothing there reads them), and vislcg3 and cg-proc warn of each: \"Warning: Ignoring --grammar-out from CMDARGS on line 2 of g.cg3: only the command line can name a file to read or write.\" A .cg3b records no line, so its warning reads \"in g.cg3b, which records no line\". The textual parser records each statement's source and line in GrammarCore::cmdargs_at and cmdargs_override_at; a later statement of the same kind replaces both the text and the place, as the C++ replaces the text. Only --grammar-out, --grammar-bin, --profile and --stdin had an effect from a grammar before: --stdin only renamed the input in runtime diagnostics, and --grammar, --stdout and --stderr were read before the merge. A CMDARGS --profile also made --grammar-only refuse to run. cg-comp applies nothing but --prefix from CMDARGS, so it does not warn. Not done: reading a .cg3b's companion source file to give a line for its statements."
+            }
+        )
+    }
 )

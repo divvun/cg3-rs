@@ -129,6 +129,32 @@
 > Teardown: `ucnv_close(conv)`; `u_cleanup()`; if VERBOSE print cleanup timing;
 > `return status` (`U_ZERO_ERROR`==0 on success).
 
+## Files only the command line names
+
+A grammar's `CMDARGS` and `CMDARGS-OVERRIDE` are written in vislcg3's option
+language and merged into the table its command line fills, so in the C++ a
+grammar can name the files a run reads and writes: `CMDARGS += --grammar-out
+/some/path ;` makes vislcg3 overwrite that path with the grammar's text. The
+port leaves those files to whoever runs the grammar.
+
+> [spec:cg3:req:main.cmdargs-no-paths]
+> vislcg3 and cg-proc MUST ignore every option a grammar's `CMDARGS` or
+> `CMDARGS-OVERRIDE` give that names a file to read or write: `--grammar`,
+> `--grammar-out`, `--grammar-bin`, `--profile`, `--stdin`, `--stdout` and
+> `--stderr`. For each one they ignore, they MUST print a warning naming the
+> option, the statement that gives it, and where that statement is: its line
+> and the source it is written in, for a grammar loaded from text, or the
+> grammar's file, for a `.cg3b`, which records no line. Each of these options
+> MUST work as before when the command line, `CG3_DEFAULT` or `CG3_OVERRIDE`
+> gives it, and every other option a grammar gives MUST still be merged as
+> `[spec:cg3:sem:main.main-fn+3]` merges it.
+>
+> PORT DIVERGENCE (operator decision, plan node `cmdargs-paths`): the C++
+> merges these options from a grammar like any other. A grammar can make
+> vislcg3 write its text (`--grammar-out`) or a `.cg3b` (`--grammar-bin`) to
+> any path the process can write, and move the profile database a user's own
+> `--profile` names.
+
 ## Divvun release identity
 
 > [spec:cg3:req:main.divvun-version-banner+2]

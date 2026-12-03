@@ -68,6 +68,13 @@ the port drops the option (along with two other upstream flags that do nothing:
 stderr hash dump whose values are meaningless in a port that hashes UTF-8 rather
 than UTF-16).
 
+A grammar's `CMDARGS` and `CMDARGS-OVERRIDE` cannot name a file for `vislcg3`
+or `cg-proc` to read or write. `--grammar`, `--grammar-out`, `--grammar-bin`,
+`--profile`, `--stdin`, `--stdout` and `--stderr` given there are ignored, each
+with a warning naming the option and the grammar line that gives it; the
+command line, `CG3_DEFAULT` and `CG3_OVERRIDE` still give them. Upstream, a
+grammar can make `vislcg3` overwrite any file the process can write.
+
 Known edge differences are concentrated around replacements for ICU:
 
 - plaintext tokenization currently recognizes ASCII punctuation rather than

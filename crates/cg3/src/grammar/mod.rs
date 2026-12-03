@@ -158,6 +158,16 @@ pub type SetsByTag = HashMap<u32, DynBitset>;
 /// Represented as `BTreeMap` (sorted associative container).
 pub type Parentheses = BTreeMap<u32, u32>;
 
+// [spec:cg3:req:main.cmdargs-no-paths]
+/// ADDED — no C++ analog. A line of one of the sources a textual parse read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SourceLine {
+    /// Index into [`GrammarCore::source_names`].
+    pub source: u32,
+    /// The line in that source, counted from 1.
+    pub line: u32,
+}
+
 // [spec:cg3:def:grammar.cg3.grammar.grammar-fn]
 // [spec:cg3:sem:grammar.cg3.grammar.grammar-fn]
 // C++ `~Grammar()`. The C++ dtor manually `delete`s every owned object
@@ -224,6 +234,17 @@ pub struct GrammarCore<P: Phase = Indexed> {
     // --- command-line argument capture ---
     pub cmdargs: String,
     pub cmdargs_override: String,
+
+    // [spec:cg3:req:main.cmdargs-no-paths]
+    /// ADDED — no C++ analog. Where the `CMDARGS` statement whose text
+    /// [`cmdargs`](Self::cmdargs) holds is written, so a tool that leaves an
+    /// option of it out can say where it was. `None` when the grammar has no
+    /// such statement, and after a binary load: a `.cg3b` records no line.
+    pub cmdargs_at: Option<SourceLine>,
+    /// ADDED — no C++ analog. As [`cmdargs_at`](Self::cmdargs_at), for the
+    /// `CMDARGS-OVERRIDE` statement whose text
+    /// [`cmdargs_override`](Self::cmdargs_override) holds.
+    pub cmdargs_override_at: Option<SourceLine>,
 
     // [spec:cg3:req:diagnostics.source-lazy]
     /// ADDED — no C++ analog. The paths of the sources a textual parse read, in
@@ -406,6 +427,8 @@ impl<P: Phase> Default for GrammarCore<P> {
             total_time: 0.0,
             cmdargs: String::new(),
             cmdargs_override: String::new(),
+            cmdargs_at: None,
+            cmdargs_override_at: None,
             source_names: Vec::new(),
             binary_path: None,
             sources: Vec::new(),

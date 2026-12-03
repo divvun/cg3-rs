@@ -32,6 +32,7 @@ use cg3::textual_parser::TextualParser;
 
 use super::{
     EXIT_FAILURE, basename, divvun_version, divvun_version_line, emit, fail, parse_opts_env,
+    warn_ignored_file_options,
 };
 
 // [spec:cg3:def:cg-proc.end-program-fn+3]
@@ -410,12 +411,14 @@ pub fn main_proc(args: &[String]) -> i32 {
         Err(code) => return code,
     };
 
-    merge_grammar_options(
+    // [spec:cg3:req:main.cmdargs-no-paths]
+    let ignored = merge_grammar_options(
         &mut options,
         &grammar.core().cmdargs,
         &grammar.core().cmdargs_override,
         Some(&options_override),
     );
+    warn_ignored_file_options(grammar.core(), grammar_path, &ignored);
 
     // [spec:cg3:req:embed.proc]
     // applicator->setGrammar(&grammar); setOptions(); sections; trace; unicode_tags; unique_tags.

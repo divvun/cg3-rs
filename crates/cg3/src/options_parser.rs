@@ -95,17 +95,52 @@ pub fn merge_options(
     }
 }
 
+/// The two statements in which a grammar carries options of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CmdargsStatement {
+    /// `CMDARGS`, whose options fill only what is still unset.
+    Cmdargs,
+    /// `CMDARGS-OVERRIDE`, whose options win.
+    CmdargsOverride,
+}
+
+impl CmdargsStatement {
+    /// The statement's keyword, as a grammar writes it.
+    pub fn keyword(self) -> &'static str {
+        match self {
+            CmdargsStatement::Cmdargs => "CMDARGS",
+            CmdargsStatement::CmdargsOverride => "CMDARGS-OVERRIDE",
+        }
+    }
+}
+
+// [spec:cg3:req:main.cmdargs-no-paths]
+/// An option a grammar's `CMDARGS` or `CMDARGS-OVERRIDE` gave that
+/// [`merge_grammar_options`] left out, because it names a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IgnoredFileOption {
+    /// One of [`crate::options::FILE_OPTIONS`].
+    pub option: crate::options::Opt,
+    pub statement: CmdargsStatement,
+}
+
 // [spec:cg3:req:embed.grammar-options]
+// [spec:cg3:req:main.cmdargs-no-paths]
 /// Merge the options a grammar carries onto `options`, as vislcg3 and cg-proc
 /// merge them with their command line: `cmdargs` (`CMDARGS`) fill only what is
 /// still unset, `cmdargs_override` (`CMDARGS-OVERRIDE`) win, except over what
 /// `already_forced` names.
+///
+/// DIVERGENCE: an option that names a file to read or write, one of
+/// [`crate::options::FILE_OPTIONS`], is left out of both, and returned, in
+/// table order, `CMDARGS` first, for a tool to warn of. The C++ merges it like
+/// any other, so a grammar could choose where vislcg3 writes.
 pub fn merge_grammar_options(
     options: &mut crate::options::OptionsTable,
     cmdargs: &str,
     cmdargs_override: &str,
     already_forced: Option<&crate::options::OptionsTable>,
-) {
+) -> Vec<IgnoredFileOption> {
     let mut defaults = crate::options::grammar_options_default();
     let mut overrides = crate::options::grammar_options_override();
     if !cmdargs.is_empty() {
@@ -114,7 +149,21 @@ pub fn merge_grammar_options(
     if !cmdargs_override.is_empty() {
         parse_opts(cmdargs_override, &mut overrides);
     }
+    let mut ignored = Vec::new();
+    for (table, statement) in [
+        (&mut defaults, CmdargsStatement::Cmdargs),
+        (&mut overrides, CmdargsStatement::CmdargsOverride),
+    ] {
+        for option in crate::options::FILE_OPTIONS {
+            let entry = &mut table[option as usize];
+            if entry.does_occur {
+                entry.does_occur = false;
+                ignored.push(IgnoredFileOption { option, statement });
+            }
+        }
+    }
     merge_options(options, &defaults, &overrides, already_forced);
+    ignored
 }
 
 #[cfg(test)]
@@ -189,5 +238,43 @@ mod tests {
         merge_options(&mut run, &options(), &grammar_overrides, Some(&forced));
         assert_eq!(run[Opt::HardLimit as usize].value, "200");
         assert_eq!(run[Opt::SoftLimit as usize].value, "7");
+    }
+
+    // [spec:cg3:req:main.cmdargs-no-paths/test]
+    #[test]
+    fn grammar_merge_leaves_out_file_options() {
+        use crate::options::{FILE_OPTIONS, Opt, options};
+        use CmdargsStatement::{Cmdargs, CmdargsOverride};
+
+        let mut run = options();
+        run[Opt::GrammarOut as usize].does_occur = true;
+        run[Opt::GrammarOut as usize].value = "asked.cg3".to_string();
+        let ignored = merge_grammar_options(
+            &mut run,
+            "--grammar-out a -I b --num-windows 4 -g c",
+            "--profile d -E e --soft-limit 7 --grammar-bin f -O g --grammar-out h",
+            None,
+        );
+
+        assert_eq!(run[Opt::GrammarOut as usize].value, "asked.cg3");
+        for option in FILE_OPTIONS.into_iter().filter(|&o| o != Opt::GrammarOut) {
+            assert!(!run[option as usize].does_occur, "{option:?} was merged");
+        }
+        assert_eq!(run[Opt::NumWindows as usize].value, "4");
+        assert_eq!(run[Opt::SoftLimit as usize].value, "7");
+        let ignored: Vec<_> = ignored.iter().map(|i| (i.option, i.statement)).collect();
+        assert_eq!(
+            ignored,
+            [
+                (Opt::Grammar, Cmdargs),
+                (Opt::GrammarOut, Cmdargs),
+                (Opt::Stdin, Cmdargs),
+                (Opt::GrammarOut, CmdargsOverride),
+                (Opt::GrammarBin, CmdargsOverride),
+                (Opt::Stdout, CmdargsOverride),
+                (Opt::Stderr, CmdargsOverride),
+                (Opt::Profiling, CmdargsOverride),
+            ]
+        );
     }
 }

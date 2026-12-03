@@ -194,6 +194,40 @@ fn a_grammars_cmdargs_reach_its_run() {
     assert_eq!(table[cg3::options::Opt::NumWindows as usize].value, "2");
 }
 
+// [spec:cg3:req:main.cmdargs-no-paths/test]
+// A tool warning of an option it left out names the line of the statement that
+// gave it and its source; the last statement of each kind is the one whose
+// options apply, and an included source has its own lines.
+#[test]
+fn a_textual_grammar_records_where_its_cmdargs_are() {
+    use cg3::embed::MemoryResolver;
+    use cg3::grammar::SourceLine;
+
+    let files: MemoryResolver = [("sub.cg3", "\nCMDARGS-OVERRIDE += --trace ;\n")]
+        .into_iter()
+        .collect();
+    let source = "DELIMITERS = \"<.>\" ;\nCMDARGS += --num-windows 3 ;\n\n\
+                  CMDARGS += --num-windows 4 ;\nINCLUDE sub.cg3 ;\nSELECT (*) ;\n";
+    let grammar = CompiledGrammar::from_text(
+        source.as_bytes(),
+        "main.cg3",
+        files,
+        &LoadOptions::default(),
+    )
+    .unwrap();
+    let core = grammar.core();
+    assert_eq!(core.cmdargs, "--num-windows 4 ");
+    assert_eq!(core.cmdargs_at, Some(SourceLine { source: 0, line: 4 }));
+    let at = core.cmdargs_override_at.expect("the included statement");
+    assert_eq!(at.line, 2);
+    assert!(core.source_names[at.source as usize].ends_with("sub.cg3"));
+
+    let binary =
+        CompiledGrammar::from_cg3b(&grammar.to_cg3b().unwrap(), &LoadOptions::default()).unwrap();
+    assert_eq!(binary.core().cmdargs, core.cmdargs);
+    assert_eq!(binary.core().cmdargs_at, None, "a .cg3b records no line");
+}
+
 // [spec:cg3:req:embed.runs-independent/test]
 #[test]
 fn runs_share_nothing_but_the_grammar() {
