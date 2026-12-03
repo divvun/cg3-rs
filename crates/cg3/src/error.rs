@@ -16,7 +16,6 @@
 
 use crate::process::ProcessError;
 use crate::tag_regex::TagRegexError;
-use crate::textual_parser::includes::UnreadableInclude;
 
 // [spec:cg3:req:diagnostics.source-retained]
 /// One grammar source a parse read, retained so a failure in it can be quoted.
@@ -358,6 +357,22 @@ impl ReservedNumber {
 /// stays readable instead of collapsing to a count.
 fn indented(items: &[impl std::fmt::Display]) -> String {
     items.iter().map(|e| format!("\n  {e}")).collect()
+}
+
+// [spec:cg3:req:wasm.read-only-core]
+/// An `INCLUDE` whose file could not be read, or which the resolver refuses:
+/// where it was looked for, and why it is not given. The parse fails with it
+/// as vislcg3 does.
+///
+/// An [`IncludeResolver`](crate::embed::IncludeResolver) returns it, but it
+/// belongs to the error model, not the textual parser: the [`ParseErrorKind`]
+/// that carries it reaches runs as well as parses, so a module that only runs
+/// grammars links its code, and that module must link none of the parser.
+#[derive(Debug, thiserror::Error)]
+#[error("`{path}`: {source}")]
+pub struct UnreadableInclude {
+    pub path: String,
+    pub source: std::io::Error,
 }
 
 fn why_unread(name: &str, unreadable: &UnreadableInclude) -> String {

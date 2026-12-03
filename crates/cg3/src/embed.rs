@@ -45,8 +45,10 @@ use crate::profiler::Profiler;
 use crate::strings::Keywords::{KExternal, KExternalAlways, KExternalOnce};
 use crate::tag_regex::{TagRegex, compile_tag_regex};
 use crate::textual_parser::TextualParser;
+
+pub use crate::error::UnreadableInclude;
 pub use crate::textual_parser::includes::{
-    FileResolver, IncludeResolver, Included, MemoryResolver, UnreadableInclude,
+    FileResolver, IncludeResolver, Included, MemoryResolver,
 };
 
 // [spec:cg3:req:embed.load]

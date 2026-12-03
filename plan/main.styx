@@ -4572,4 +4572,34 @@ children (
             }
         )
     }
+
+    {
+        id wasm-core-include-error
+        title "Keep the textual parser out of @divvun/cg3's main module again: UnreadableInclude, which ParseErrorKind::IncludeUnreadable carries through runs as well as parses, moves from the textual parser into the error model, so js/build.mjs's read-only-core check passes, and a refused INCLUDE still stops the parse with an error naming the include as written and where the resolver looked"
+        kind @fix
+        deps (include-refusal tool-surface.wasm-compile)
+        sealed true
+        log (
+            {
+                at 2026-12-03T10:52:45.488765Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-03T11:03:21.613425Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "Cause. 86c563f7 made crate::error import UnreadableInclude from textual_parser::includes and derive Error for it. The name the check found, <textual_parser::includes::UnreadableInclude as Error>::source, sat in ProcessError's dyn Error vtable (io::Error::other(ProcessError) in process.rs): the two source() bodies compile to the same code, and LLVM merged them under the parser's name. The main module also linked UnreadableInclude's own derived Debug, inlined into <Box<UnreadableInclude> as Debug>::fmt through ParseErrorKind's Debug, and its drop glue. The name check could not see these because they carry Box's name. ParseErrorKind reaches the run path through parser_helpers::parse_tag at run time and RunError::TagConstruction. The fix defines UnreadableInclude in crate::error, re-exported as cg3::embed::UnreadableInclude as before, and textual_parser::includes imports it. With that, the main module links no function defined in textual_parser, and ProcessError::source keeps its own name. bdae5cd2 (EXTERNAL policy) adds no such link: at bdae5cd2 the only name the check matched was this one, and refuse_external and GrammarError::ExternalRefused name nothing from the parser. Checked: node js/build.mjs; node js/build.mjs --test, then node js/test/run.mjs --runtime node --runtime deno (58 of 58 files); the embed tests, the include-refusal ones among them; nplan check."
+            }
+
+            {
+                at 2026-12-03T11:03:26.847962Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

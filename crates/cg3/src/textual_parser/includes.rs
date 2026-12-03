@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use crate::error::UnreadableInclude;
 use crate::uextras::dir_prefix;
 
 // [spec:cg3:req:embed.include-resolver]
@@ -33,16 +34,6 @@ pub struct Included {
     /// file of the `.cg3b` compiled from it.
     pub name: String,
     pub bytes: Vec<u8>,
-}
-
-/// An `INCLUDE` whose file could not be read, or which the resolver refuses:
-/// where it was looked for, and why it is not given. The parse fails with it
-/// as vislcg3 does.
-#[derive(Debug, thiserror::Error)]
-#[error("`{path}`: {source}")]
-pub struct UnreadableInclude {
-    pub path: String,
-    pub source: std::io::Error,
 }
 
 // [spec:cg3:req:embed.include-resolver]
