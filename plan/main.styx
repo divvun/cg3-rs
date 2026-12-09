@@ -4657,4 +4657,28 @@ children (
             }
         )
     }
+
+    {
+        id tag-marker-hash
+        title "Hash a tag's flag markers as vislcg3 does: Tag::rehash folds \"^\", \"META:\", \"VAR:\", \"LVAR:\", \"SET:\", \"i\", \"r\" and \"v\" byte-wise through the const char* hash_value overload, not over UTF-16 code units, so a .cg3b vislcg3 compiled with a regex, case-insensitive, variable or set tag passes the stored-hash check and loads"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:sem:tag.cg3.tag.rehash-fn])
+        }
+        log (
+            {
+                at 2026-12-09T14:02:52.22471Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-09T14:14:53.243632Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "Found from divvun-runtime (hardening.modules.cg3-tag-hash, issue #56): with cg3 at bdae5cd2, 79 of the 94 .cg3b files in Divvun's pipeline-examples bundles fail to load with \"tag N stores hash X, but its text, type and seed give Y\", every failing tag a regex one. Since 58e8df2f the loader checks each stored tag hash against Tag::rehash. The C++ Tag::rehash (Tag.cpp:247-280) passes its eight markers as narrow literals, which pick hash_value(const char*) (inlines.hpp:217), SuperFastHash over bytes; the port folded them through hash_value_str, the UTF-16 overload. Tag.md's rehash rule already described the C++ correctly (step 2 and the PARITY note in step 8); the code and its comments did not. Fix: hash_value_bytes, the const char* overload, for the markers; the tag text stays on hash_value_str. Dependents checked: no test asserted a flagged tag's hash; the only .cg3b files in the repository are test/*/grammar.cg3b.10043, legacy revisions the port refuses to read, so none is a current-format .cg3b vislcg3 wrote, and no test loads one; the JS, Python and Swift tests compile their .cg3b at test time; no cache holds compiled grammars. A .cg3b cg3-rs wrote before this stores the old hashes for its flagged tags and is now refused as malformed, so it has to be recompiled. Checked: nplan check (rust fmt, clippy, clippy profiler, nextest 501, nextest profiler 510, wasm read-only-core), python/check.sh test (204 passed, 1 skipped). With the old marker hashing restored, rehash_matches_vislcg3_for_regex_tags fails on the first pair."
+            }
+        )
+    }
 )

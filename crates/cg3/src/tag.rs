@@ -10,7 +10,9 @@ use crate::arena::{SetId, TagId};
 use crate::error::{NumberRole, ReservedNumber};
 use crate::flat_unordered_map::FlatUnorderedMap;
 use crate::grammar::{GrammarCore, Phase, TagSpace};
-use crate::inlines::{NUMERIC_MAX, NUMERIC_MIN, hash_value, hash_value_str, is_textual};
+use crate::inlines::{
+    NUMERIC_MAX, NUMERIC_MIN, hash_value, hash_value_bytes, hash_value_str, is_textual,
+};
 use crate::math_parser::{MathError, MathErrorKind, MathParser};
 use crate::sorted_vector::SortedVector;
 use crate::types::TagHash;
@@ -384,30 +386,31 @@ impl Tag {
     // [spec:cg3:sem:tag.cg3.tag.rehash-fn]
     /// Recomputes and caches `hash`/`plain_hash` from `type`, `tag`, `seed`.
     ///
-    /// HASHING PARITY: the marker strings (`"^"`, `"META:"`, `"i"`, ...) and
-    /// the tag text are all hashed by `hash_value_str`, over UTF-16 code units
-    /// as the C++ does, so `plain_hash`/`hash` match the C++ for any text. The
-    /// uint32 mixer and CG3_HASH_SEED remap rules are reproduced exactly by
-    /// `crate::inlines`.
+    /// HASHING PARITY: the C++ passes the markers (`"^"`, `"META:"`, `"i"`,
+    /// ...) as narrow literals, which pick its `const char*` `hash_value`, so
+    /// they fold in byte-wise through `hash_value_bytes`. The tag text is a
+    /// `UString`, hashed over UTF-16 code units by `hash_value_str`. A `.cg3b`
+    /// stores both hashes and the loader checks them against these, so a
+    /// marker hashed the other way refuses every flagged tag vislcg3 wrote.
     /// The static `dump_hashes_out` debug stream is not reproduced.
     pub fn rehash(&mut self) -> TagHash {
         let mut hash: u32 = 0;
 
         if self.r#type.intersects(T_FAILFAST) {
-            hash = hash_value_str("^", hash);
+            hash = hash_value_bytes(b"^", hash);
         }
 
         if self.r#type.intersects(T_META) {
-            hash = hash_value_str("META:", hash);
+            hash = hash_value_bytes(b"META:", hash);
         }
         if self.r#type.intersects(T_VARIABLE) {
-            hash = hash_value_str("VAR:", hash);
+            hash = hash_value_bytes(b"VAR:", hash);
         }
         if self.r#type.intersects(T_LOCAL_VARIABLE) {
-            hash = hash_value_str("LVAR:", hash);
+            hash = hash_value_bytes(b"LVAR:", hash);
         }
         if self.r#type.intersects(T_SET) {
-            hash = hash_value_str("SET:", hash);
+            hash = hash_value_bytes(b"SET:", hash);
         }
 
         let plain_hash = hash_value_str(&self.tag, 0);
@@ -418,13 +421,13 @@ impl Tag {
         }
 
         if self.r#type.intersects(T_CASE_INSENSITIVE) {
-            hash = hash_value_str("i", hash);
+            hash = hash_value_bytes(b"i", hash);
         }
         if self.r#type.intersects(T_REGEXP) {
-            hash = hash_value_str("r", hash);
+            hash = hash_value_bytes(b"r", hash);
         }
         if self.r#type.intersects(T_VARSTRING) {
-            hash = hash_value_str("v", hash);
+            hash = hash_value_bytes(b"v", hash);
         }
 
         hash = hash.wrapping_add(self.seed);

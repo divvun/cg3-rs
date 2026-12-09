@@ -129,11 +129,12 @@ pub fn hash_value_sz(value: usize, seed: usize) -> usize {
     h
 }
 
-// C++ `hash_value` string overloads (pointer + length, and string): route to
-// the UTF-16 code-unit SuperFastHash overload, NOT the byte one.
-// Tag/text hashes feed hash-ordered containers (tries, sorted output order),
-// so UTF-16 unit hashing is required for output parity with the C++ — verified
-// against T_Append/T_Substitute/T_Unification/T_Variables golden diffs.
+// The C++ `hash_value` overloads over a `UChar*`, a `UString` and a
+// `UStringView` (inlines.hpp:199-215): SuperFastHash over UTF-16 code units.
+// Text hashes feed hash-ordered containers (tries, sorted output order), so
+// UTF-16 unit hashing is required for output parity with the C++ — verified
+// against T_Append/T_Substitute/T_Unification/T_Variables golden diffs. The
+// `const char*` overload hashes bytes instead: that is `hash_value_bytes`.
 pub fn hash_value_str(str: &str, hash: u32) -> u32 {
     let mut h = hash;
     if h == 0 {
@@ -141,6 +142,14 @@ pub fn hash_value_str(str: &str, hash: u32) -> u32 {
     }
     let units: Vec<u16> = str.encode_utf16().collect();
     super_fast_hash_u16(&units, h)
+}
+
+/// C++ `hash_value(const char*, uint32_t hash)` (inlines.hpp:217), the byte
+/// SuperFastHash. The C++ calls it only from `Tag::rehash`, on the narrow
+/// literals of a tag's markers.
+pub fn hash_value_bytes(bytes: &[u8], hash: u32) -> u32 {
+    let h = if hash == 0 { CG3_HASH_SEED } else { hash };
+    super_fast_hash(bytes, h)
 }
 
 /// C++ `SuperFastHash` — the UTF-16 code-unit overload (src/inlines.hpp:174).

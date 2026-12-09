@@ -50,6 +50,7 @@ use cg3::tag::{
     T_VARSTRING, T_WORDFORM, Tag, TagVector, compare_tag, compare_tag_vector, equal_tag,
     fill_tagvector, parse_tag_raw,
 };
+use cg3::textual_parser::TextualParser;
 use cg3::types::{GlobalNumber, SetNumber};
 use cg3::window::{CohortRegistry, DepBookkeeping, WindowStream};
 
@@ -1140,6 +1141,33 @@ fn tag_interning_closure() {
             "{name} diverges the hash but is outside MASK_TAG_SPECIAL — \
              a tag carrying it would be missed by both sets_by_tag and sets_any"
         );
+    }
+}
+
+// [spec:cg3:sem:tag.cg3.tag.rehash-fn/test]
+/// The hashes vislcg3 stored for four regex tags in .cg3b files it compiled
+/// (GiellaLT grammars in Divvun's language bundles). The `"r"` marker folds
+/// in byte-wise, so a regex tag with non-ASCII text checks that the text
+/// alone is hashed over UTF-16 code units.
+#[test]
+fn rehash_matches_vislcg3_for_regex_tags() {
+    for (text, stored) in [
+        ("\".*lijhtere\"r", 0xedc4_12e4_u32),
+        ("\"<[.!?:;·…¶]+>\"r", 0xaa1c_a9a1),
+        ("\".*đđ.*\"r", 0x669e_c95c),
+        ("\"<(.*)að>\"r", 0x6381_905b),
+    ] {
+        let src = format!("DELIMITERS = \"<.>\" ;\nLIST t = {text} ;\n");
+        let mut parser = TextualParser::new(GrammarCore::default(), false);
+        parser.parse_grammar_utf8(src.as_bytes()).unwrap();
+        let g = parser.grammar.finish().unwrap();
+        let id = g
+            .tag_at_hash(stored)
+            .unwrap_or_else(|| panic!("no tag hashes to {stored:#010x}: {text}"));
+        let t = &g.single_tags_list[id.0];
+        assert_eq!(format!("{}r", t.tag), text);
+        assert!(t.r#type.intersects(T_REGEXP), "{text}");
+        assert_eq!(t.plain_hash.get(), hash_value_str(&t.tag, 0), "{text}");
     }
 }
 

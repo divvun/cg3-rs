@@ -87,6 +87,14 @@ fn hashing_family() {
     assert!(m1 != 0 && m1 != u32::MAX && m1 != u32::MAX - 1);
     assert_ne!(hash_value(1, 100), hash_value(2, 100));
 
+    // The `const char*` overload hashes bytes, so it parts from the UTF-16
+    // one even on ASCII text.
+    assert_eq!(
+        hash_value_bytes(b"r", 0),
+        super_fast_hash(b"r", CG3_HASH_SEED)
+    );
+    assert_ne!(hash_value_bytes(b"r", 0), hash_value_str("r", 0));
+
     // StringHasher facade forces the seed and widens to usize; UTF-16-unit
     // hashing means it equals hash_value_str(_, 0) by construction.
     let hu = StringHasher;

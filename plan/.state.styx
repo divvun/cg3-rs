@@ -151,6 +151,7 @@ rule_versions (
     {id tag-regex.silent-divergence, version 0}
     {id tag-regex.single-seam, version 1}
     {id tag-regex.source-fidelity, version 0}
+    {id tag.cg3.tag.rehash-fn, version 0}
     {id textual-parser.cg3.textual-parser.error-fn, version 1}
     {id tools.build-provenance, version 0}
     {id tools.divvun-version-banner, version 2}
@@ -229,6 +230,7 @@ derived_priorities (
     {id swift-package.release, priority 3, derived_at 2026-12-03T09:53:08.469356Z}
     {id swift-package.runtime, priority 1, derived_at 2026-12-03T09:53:08.469356Z}
     {id swift-package.spec, priority 0, derived_at 2026-12-03T09:53:08.469356Z}
+    {id tag-marker-hash, priority 0, derived_at 2026-12-09T14:18:12.725912Z}
     {id test-paths-with-spaces, priority 0, derived_at 2026-11-05T22:35:35.691859Z}
     {id tool-surface.convert, priority 1, derived_at 2026-11-11T11:31:28.636283Z}
     {id tool-surface.includes, priority 1, derived_at 2026-11-11T11:31:28.636283Z}
@@ -926,6 +928,13 @@ impl_evidence (
         {id swift.one-library, version 0}
         {id swift.surface, version 0}
         {id swift.tools, version 0}
+    )}
+    {id tag-marker-hash, covered_rules (
+        tag.cg3.tag.rehash-fn
+    ), covered_claims (
+        {impl_name target-impl, rule tag.cg3.tag.rehash-fn}
+    ), rule_versions_seen (
+        {id tag.cg3.tag.rehash-fn, version 0}
     )}
     {id tool-surface.convert, covered_rules (
         embed.convert
