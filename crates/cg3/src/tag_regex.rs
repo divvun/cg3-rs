@@ -202,19 +202,32 @@ pub fn compile_tag_regex(
 /// while matching uses the compiled form.
 // [spec:cg3:req:tag-regex.single-seam+1]
 // [spec:cg3:req:tag-regex.source-fidelity]
-/// Boxed so a [`TagRegex`] is one pointer.
+/// Behind an `Arc`, so a [`TagRegex`] is one pointer and its clones share one
+/// compiled regex.
 ///
-/// The source string and the compiled program come to 104 bytes together, and a
-/// `Tag` holds an `Option<TagRegex>` whether or not it is a regex — which nearly
-/// none are. Inline, that made every tag in the arena carry the cost, at 248
-/// bytes a tag and roughly four cache lines each; the flag scans that walk the
-/// whole arena paid it per tag to read four bytes. Boxed, the cost follows the
-/// tags that actually have a pattern, and the indirection is charged on a path
-/// about to run a regex match, which dwarfs a pointer chase.
+/// One pointer: the source string and the compiled program come to 104 bytes
+/// together, and a `Tag` holds an `Option<TagRegex>` whether or not it is a
+/// regex — which nearly none are. Inline, that made every tag in the arena
+/// carry the cost, at 248 bytes a tag and roughly four cache lines each; the
+/// flag scans that walk the whole arena paid it per tag to read four bytes.
+/// Behind a pointer, the cost follows the tags that actually have a pattern,
+/// and the indirection is charged on a path about to run a regex match, which
+/// dwarfs a pointer chase.
 ///
-/// The box lives HERE rather than at `Tag::regexp`, because the size is this
-/// type's business: a holder should not have to know how fat its field is, and
-/// `text_delimiters` and the `--nrules` filters get the same benefit for free.
+/// Shared: cloning a `fancy_regex::Regex` gives the clone a fresh, empty cache
+/// pool, so its next match rebuilds the lazy DFA from scratch. The applicator
+/// clones tags on its hot paths (`single_tags_list[id].clone()`, to keep the
+/// grammar borrow short), and with a deep clone every such match paid that
+/// rebuild: on the North Sámi disambiguator it was a third of the run. The C++
+/// copy ctor's `uregex_clone` is no precedent for a deep copy here: it makes a
+/// new ICU matcher because an ICU matcher carries match state, while it shares
+/// the compiled pattern. A `Regex` carries no match state and is `Sync`, so
+/// sharing it is the same thing the C++ does, minus the cache loss.
+///
+/// The pointer lives HERE rather than at `Tag::regexp`, because the size is
+/// this type's business: a holder should not have to know how fat its field
+/// is, and `text_delimiters` and the `--nrules` filters get the same benefit
+/// for free.
 #[derive(Debug, Clone)]
 struct TagRegexInner {
     source: String,
@@ -223,13 +236,13 @@ struct TagRegexInner {
 
 #[derive(Debug, Clone)]
 pub struct TagRegex {
-    inner: Box<TagRegexInner>,
+    inner: std::sync::Arc<TagRegexInner>,
 }
 
 impl TagRegex {
     fn new(source: String, compiled: Regex) -> TagRegex {
         TagRegex {
-            inner: Box::new(TagRegexInner { source, compiled }),
+            inner: std::sync::Arc::new(TagRegexInner { source, compiled }),
         }
     }
 
