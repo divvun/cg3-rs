@@ -201,7 +201,8 @@ pub struct Tag {
     /// is only *consumed* (the `grammar.regex_tags` scan in `parse_tag_raw`
     /// matches each compiled regex against the tag text via unanchored
     /// `is_match`, reproducing the C++ unanchored find). The copy ctor
-    /// (`impl Clone`) clones it, as the C++ does.
+    /// (`impl Clone`) shares the compiled regex rather than copying it; see
+    /// [`TagRegex`](crate::tag_regex::TagRegex) for why that matches the C++.
     pub regexp: Option<crate::tag_regex::TagRegex>,
 }
 
