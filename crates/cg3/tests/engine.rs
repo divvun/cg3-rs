@@ -433,6 +433,44 @@ fn two_pipelines_share_one_grammar_core() {
     );
 }
 
+/// A rule tried on a cohort and found not to apply is recorded in the
+/// applicator's rule/cohort index, so later passes over the unchanged window
+/// skip it: one rule, one candidate cohort, one pair.
+// [spec:cg3:def:grammar-applicator.cg3.grammar-applicator+5/test]
+#[test]
+fn the_index_records_a_tried_pair() -> Result<(), String> {
+    use cg3::grammar::GrammarCore;
+    use cg3::grammar_applicator::GrammarApplicator;
+    use cg3::textual_parser::TextualParser;
+    use std::sync::Arc;
+
+    fn pairs_after_run(grammar: &str, stream: &str) -> usize {
+        let mut parser = TextualParser::new(GrammarCore::default(), false);
+        parser
+            .parse_grammar_named(grammar.as_bytes(), "index.cg3")
+            .expect("grammar parses");
+        let core = parser.grammar.finish().expect("reindex");
+        let mut app = GrammarApplicator::from_core(Arc::new(core)).expect("applicator");
+        let mut out: Vec<u8> = Vec::new();
+        app.run_grammar_on_text(
+            &mut std::io::Cursor::new(stream.as_bytes().to_vec()),
+            &mut out,
+        )
+        .expect("the run completes");
+        app.scratch.index_rule_cohort_no.size()
+    }
+    fn one_pair(pairs: usize) -> Result<(), String> {
+        if pairs != 1 {
+            return Err(format!("the index holds {pairs} pairs, not 1"));
+        }
+        Ok(())
+    }
+    one_pair(pairs_after_run(
+        "DELIMITERS = \"<.>\" ;\nLIST N = n ;\nLIST X = x ;\nSECTION\nREMOVE N (0 X) ;\n",
+        "\"<w>\"\n\t\"w\" n\n\t\"w\" v\n",
+    ))
+}
+
 /// A failed `(0 SgNom)` on a cohort's main readings does not stop a later
 /// `(0/1 SgNom)` from finding SgNom on a sub-reading. vislcg3 marks the set
 /// impossible for the whole cohort after the first test and skips the second
@@ -889,8 +927,8 @@ fn attaching_to_wordform_tags_is_a_run_error() {
 /// no wordform first, or a tag before any baseform. The first used to leave a
 /// cohort with no wordform, which panicked when it was given a reading.
 // [spec:cg3:req:robustness.accepted-grammars-run/test]
-// [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+2/test]
-// [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+3/test]
+// [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+3/test]
+// [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+4/test]
 #[test]
 fn cohort_tag_list_without_wordform_is_refused() {
     let cases = [

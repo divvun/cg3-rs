@@ -1420,10 +1420,9 @@ impl<'a> Matcher<'a> {
         // DIVERGENCE (operator decision, plan node
         // `matcher-doc-split.possible-sets-prune`): the C++ possible_sets
         // pruning that sat here (`cohort.possible_sets.reset(set)` on a failed
-        // non-ACTIVE/INACTIVE match, matchSet.cpp:1048) is deleted, not ported —
-        // the same assumed-non-matching pattern as the dropped
-        // index_ruleCohort_no visited-set, and interleaved A/B put its benefit
-        // at noise level. `possible_sets` remains the conservative may-match
+        // non-ACTIVE/INACTIVE match, matchSet.cpp:1048) is deleted, not ported:
+        // interleaved A/B put its benefit at noise level. `possible_sets`
+        // remains the conservative may-match
         // index maintained by reflow and the stream parsers; the matcher only
         // READS it. The C++ clear also fired when a sub-reading carried the set,
         // so a later sub-reading test of it failed unseen; the port's answer

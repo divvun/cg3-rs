@@ -992,6 +992,7 @@ impl crate::grammar_applicator::Engine<'_> {
         }
 
         self.scratch.rule_hits.clear();
+        self.scratch.forget_tried_pairs();
         self.index_single_window(current);
         self.doc
             .store

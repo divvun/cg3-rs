@@ -264,7 +264,7 @@ impl crate::pool::Poolable for Uint32SortedVector {
     }
 }
 
-// [spec:cg3:def:grammar-applicator.cg3.grammar-applicator+4]
+// [spec:cg3:def:grammar-applicator.cg3.grammar-applicator+5]
 /// The options-derived, setup-written, run-read-only configuration extracted
 /// from the C++ `GrammarApplicator` members. This is a Stage-B re-homing: it has
 /// no C++ analog as a type (the C++ class is a single flat god object); the
@@ -461,7 +461,7 @@ impl Default for EngineConfig {
     }
 }
 
-// [spec:cg3:def:grammar-applicator.cg3.grammar-applicator+4]
+// [spec:cg3:def:grammar-applicator.cg3.grammar-applicator+5]
 /// The run-mutable, document-lifetime state extracted from the C++
 /// `GrammarApplicator` members (the `doc` bucket of the field triage). This is a
 /// Stage-B re-homing: it has no C++ analog as a type; the members map 1:1 onto
@@ -539,7 +539,7 @@ impl Default for Document {
     }
 }
 
-// [spec:cg3:def:grammar-applicator.cg3.grammar-applicator+4]
+// [spec:cg3:def:grammar-applicator.cg3.grammar-applicator+5]
 /// The per-rule / per-window / per-cohort transient state extracted from the C++
 /// `GrammarApplicator` members (the `scratch` bucket of the field triage). This
 /// is a Stage-B re-homing: it has no C++ analog as a type; the members map 1:1
@@ -634,6 +634,10 @@ pub struct RuleScratch {
     pub ss_usets: ScopedStack<UnifSets>,
     pub ss_u32sv: ScopedStack<Uint32SortedVector>,
 
+    /// C++ `index_ruleCohort_no`: the (rule number, cohort global number)
+    /// pairs tried since the window last changed, through
+    /// [`memo_key`](crate::inlines::memo_key).
+    pub index_rule_cohort_no: Uint64FlatHashSet,
     pub index_regexp_yes: Uint64FlatHashSet,
     pub index_regexp_no: Uint64FlatHashSet,
     pub index_icase_yes: Uint64FlatHashSet,
@@ -728,6 +732,7 @@ impl RuleScratch {
             ss_usets: ScopedStack::new(),
             ss_u32sv: ScopedStack::new(),
 
+            index_rule_cohort_no: Default::default(),
             index_regexp_yes: Default::default(),
             index_regexp_no: Default::default(),
             index_icase_yes: Default::default(),
@@ -768,6 +773,15 @@ impl RuleScratch {
         }
     }
 
+    /// C++ `index_ruleCohort_no.clear()`: forget every pair tried, so each is
+    /// tried again. Clearing writes the whole table, so an empty one is left
+    /// alone; it is cleared each time an action runs.
+    pub(crate) fn forget_tried_pairs(&mut self) {
+        if !self.index_rule_cohort_no.empty() {
+            self.index_rule_cohort_no.clear(0);
+        }
+    }
+
     /// The paired C++ `reading.matched_target = false; reading.matched_tests =
     /// false;` clear that opens every rule evaluation of a reading.
     pub(crate) fn clear_matched(&mut self, id: ReadingId) {
@@ -782,7 +796,7 @@ impl Default for RuleScratch {
     }
 }
 
-// [spec:cg3:def:grammar-applicator.cg3.grammar-applicator+4]
+// [spec:cg3:def:grammar-applicator.cg3.grammar-applicator+5]
 /// The profiler state extracted from the C++ `GrammarApplicator` members (the
 /// `diag` bucket of the field triage). This is a Stage-B re-homing: it has no
 /// C++ analog as a type.

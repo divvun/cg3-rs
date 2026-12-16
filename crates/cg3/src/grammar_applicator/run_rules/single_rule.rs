@@ -8,7 +8,7 @@ use crate::contextual_test::{POS_NO_PASS_ORIGIN, POS_PASS_ORIGIN, TestRef};
 use crate::inlines::ui32;
 use crate::rule::{
     RF_DELAYED, RF_ENCL_INNER, RF_ENCL_OUTER, RF_IGNORED, RF_KEEPORDER, RF_NOMAPPED, RF_NOPARENT,
-    RF_REMEMBERX, RF_RESETX, RF_SAFE, RF_UNSAFE,
+    RF_REMEMBERX, RF_RESETX, RF_SAFE, RF_UNSAFE, RuleFlags,
 };
 use crate::set::{ST_CHILD_UNIFY, ST_MAPPING, ST_SPECIAL};
 use crate::tag::T_VARSTRING;
@@ -53,9 +53,9 @@ impl crate::grammar_applicator::Engine<'_> {
     }
 
     // [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+2]
-    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+2]
+    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+2]
     /// C++ `bool runSingleRule(SingleWindow& current, const Rule& rule,
     /// RuleCallback reading_cb, RuleCallback cohort_cb)`.
     ///
@@ -181,6 +181,40 @@ impl crate::grammar_applicator::Engine<'_> {
                 rule: rule_number,
             }
         }
+    }
+
+    /// C++'s RF_ENCL_INNER / RF_ENCL_OUTER gating: whether `cohort` is on the
+    /// wrong side of the active parenthesis enclosure for a rule with `rflags`.
+    fn rr_outside_enclosure_scope(&self, rflags: RuleFlags, cohort: CohortId) -> bool {
+        let (left, right) = (self.scratch.par_left_pos, self.scratch.par_right_pos);
+        let ln = self.doc.store.cohorts.get(cohort.0).local_number;
+        if rflags.intersects(RF_ENCL_INNER) {
+            left == 0 || ln < left || ln > right
+        } else if rflags.intersects(RF_ENCL_OUTER) {
+            left != 0 && ln >= left && ln <= right
+        } else {
+            false
+        }
+    }
+
+    /// C++ `index_ruleCohort_no`: whether rule `rnumber` was tried on `cohort`
+    /// since the window last changed, recording the pair as tried if not.
+    /// Keyed exactly, so no collision can suppress an evaluation. Not used
+    /// while WITH runs its sub-rules, whose changes the scheduling loop never
+    /// sees.
+    fn rr_tried_since_change(&mut self, rnumber: u32, cohort: CohortId) -> bool {
+        if self.scratch.in_nested {
+            return false;
+        }
+        let global = self.doc.store.cohorts.get(cohort.0).global_number.0;
+        let Some(key) = crate::inlines::memo_key(rnumber, global) else {
+            return false;
+        };
+        let tried = self.scratch.index_rule_cohort_no.contains(key);
+        if !tried {
+            self.scratch.index_rule_cohort_no.insert(key);
+        }
+        tried
     }
 
     /// Bridge to the sibling `print_debug_rule`, whose signature threads
@@ -402,23 +436,8 @@ impl crate::grammar_applicator::Engine<'_> {
                 continue;
             }
 
-            // Enclosure inner/outer gating.
-            if rflags.intersects(RF_ENCL_INNER) {
-                if self.scratch.par_left_pos == 0 {
-                    continue;
-                }
-                let ln = self.doc.store.cohorts.get(cohort.0).local_number;
-                if ln < self.scratch.par_left_pos || ln > self.scratch.par_right_pos {
-                    continue;
-                }
-            } else if rflags.intersects(RF_ENCL_OUTER) {
-                let ln = self.doc.store.cohorts.get(cohort.0).local_number;
-                if self.scratch.par_left_pos != 0
-                    && ln >= self.scratch.par_left_pos
-                    && ln <= self.scratch.par_right_pos
-                {
-                    continue;
-                }
+            if self.rr_outside_enclosure_scope(rflags, cohort) {
+                continue;
             }
 
             // SETPARENT SAFE / NOPARENT with existing parent.
@@ -434,15 +453,9 @@ impl crate::grammar_applicator::Engine<'_> {
                 continue;
             }
 
-            // DIVERGENCE (operator decision, plan node `drop-rule-cohort-index`):
-            // the C++ `index_ruleCohort_no` visited-set is deleted, not ported.
-            // Upstream marked (rule, cohort) attempted here — insert BEFORE
-            // evaluation — and manually cleared the set at 19 mutation sites so
-            // the fixpoint loop would revisit; its key was the raw 32-bit
-            // hash_value(rule.number, global_number), so a collision silently
-            // suppressed a rule evaluation. Interleaved A/B benchmarking put its
-            // benefit at noise level, so every (rule, cohort) pair is simply
-            // re-evaluated each pass.
+            if self.rr_tried_since_change(rnumber, cohort) {
+                continue;
+            }
 
             let mut num_active: usize = 0;
             let mut num_iff: usize = 0;

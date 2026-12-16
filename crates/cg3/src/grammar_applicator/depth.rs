@@ -230,9 +230,9 @@ impl Engine<'_> {
     }
 
     // [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+3]
-    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+3]
+    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+4]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+2]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+2]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+3]
     // [spec:cg3:req:robustness.depth-bounded]
     /// `runSingleRule` for a sub-rule of the `WITH` rule being run, one level
     /// deeper.

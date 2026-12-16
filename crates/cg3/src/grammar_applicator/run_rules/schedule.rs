@@ -18,9 +18,9 @@ use super::*;
 
 impl crate::grammar_applicator::Engine<'_> {
     // [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+3]
-    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+3]
+    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+4]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+2]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+2]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+3]
     /// C++ `uint32_t runRulesOnSingleWindow(SingleWindow& current, const
     /// uint32IntervalVector& rules)`.
     pub fn run_rules_on_single_window(
@@ -116,6 +116,7 @@ impl crate::grammar_applicator::Engine<'_> {
                 let rv = self.run_single_rule(current, RuleId(j), &mut st)?;
                 self.rr_free_retired(&mut st);
                 if rv || st.readings_changed {
+                    self.scratch.forget_tried_pairs();
                     if !((rflags.intersects(RF_NOITERATE)) && self.cfg.section_max_count != 1) {
                         section_did_something = true;
                     }
@@ -123,10 +124,9 @@ impl crate::grammar_applicator::Engine<'_> {
                 }
 
                 if st.should_bail {
-                    // bailout: rule_hits[rule->number] = 0; (the C++ also cleared
-                    // its index_ruleCohort_no here — visited-set deleted, see
-                    // `run_single_rule`).
+                    // bailout: rule_hits[rule->number] = 0; index_ruleCohort_no.clear().
                     self.scratch.rule_hits.insert(j, 0);
+                    self.scratch.forget_tried_pairs();
                     if retval & RV_TRACERULE != 0 {
                         brk_outer = true;
                     }

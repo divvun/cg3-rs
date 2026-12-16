@@ -1,9 +1,10 @@
 schema_version 8
 
-last_sync_at 2026-12-03T11:34:20.685098Z
+last_sync_at 2026-12-16T19:17:40.885117Z
 
 rule_versions (
     {id cg3:def:grammar-applicator-match-set.memo-key, version 0}
+    {id cg3:def:grammar-applicator.cg3.grammar-applicator, version 5}
     {id cg3:def:grammar-applicator.cg3.unif-key, version 0}
     {id cg3:def:options-conv.options-conv.options, version 0}
     {id cg3:def:options.options.options, version 0}
@@ -155,13 +156,15 @@ rule_versions (
     {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn, version 1}
     {id cg3:sem:grammar-applicator-reflow.cg3.grammar-applicator.add-tag-to-reading-fn, version 0}
     {id cg3:sem:grammar-applicator-run-grammar.cg3.grammar-applicator.run-grammar-on-text-fn, version 2}
-    {id cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn, version 3}
-    {id cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn, version 2}
+    {id cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn, version 4}
+    {id cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn, version 3}
     {id cg3:sem:grammar-applicator.cg3.grammar-applicator.add-tag-to-reading-fn, version 0}
     {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn, version 1}
     {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn, version 1}
     {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn, version 1}
     {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn, version 1}
+    {id cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn, version 3}
+    {id cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn, version 2}
     {id cg3:sem:jsonl-applicator.cg3.jsonl-applicator.add-single-mapping-fn, version 0}
     {id cg3:sem:jsonl-applicator.cg3.jsonl-applicator.build-json-reading-fn, version 1}
     {id cg3:sem:jsonl-applicator.cg3.jsonl-applicator.build-json-tags-fn, version 1}
@@ -907,6 +910,19 @@ impl_evidence (
         {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn, version 1}
         {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn, version 1}
         {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn, version 1}
+    )}
+    {id runtime-perf.rule-cohort-index, covered_rules (
+        cg3:def:grammar-applicator.cg3.grammar-applicator
+        cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn
+        cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn
+    ), covered_claims (
+        {impl_name target-impl, rule cg3:def:grammar-applicator.cg3.grammar-applicator}
+        {impl_name target-impl, rule cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn}
+        {impl_name target-impl, rule cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn}
+    ), rule_versions_seen (
+        {id cg3:def:grammar-applicator.cg3.grammar-applicator, version 5}
+        {id cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn, version 3}
+        {id cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn, version 2}
     )}
     {id subreading-possible-sets, covered_rules (
         cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn

@@ -4868,7 +4868,18 @@ children (
             {
                 id runtime-perf.rule-cohort-index
                 title "Skip rule/cohort pairs already tried since the window last changed, as vislcg3's index_ruleCohort_no does, with exact keys and its clears in the scheduling loop: the port re-tries 41-49% of evaluations on the disambiguators"
+                implements {
+                    target-impl ([spec:cg3:def:grammar-applicator.cg3.grammar-applicator] [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn] [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn])
+                }
                 deps (runtime-perf.parity-check)
+                log (
+                    {
+                        at 2026-12-16T19:03:36.552081Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
         )
         log (

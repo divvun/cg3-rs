@@ -126,7 +126,7 @@ fn template_list_past_the_limit_is_refused() {
 
 // [spec:cg3:req:robustness.depth-bounded/test]
 // [spec:cg3:sem:textual-parser.cg3.textual-parser.parse-rule-fn+1/test]
-// [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+2/test]
+// [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+3/test]
 #[test]
 fn with_blocks_past_the_limit_are_refused() {
     let nested = |k: usize| {

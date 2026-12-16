@@ -62,9 +62,9 @@ impl crate::grammar_applicator::Engine<'_> {
     }
 
     // [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+2]
-    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+2]
+    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+2]
     /// C++ `cohort_cb` lambda of `runRulesOnSingleWindow` — the per-cohort action
     /// invoked once after all matched readings have been through `reading_cb`.
     /// Dispatches SELECT/REMOVE finalisation, IFF, JUMP, REM/SETVARIABLE, DELIMIT,
@@ -73,6 +73,9 @@ impl crate::grammar_applicator::Engine<'_> {
         &mut self,
         st: &mut RRState,
     ) -> Result<(), crate::error::RunError> {
+        // C++ clears index_ruleCohort_no in each mutating action; every
+        // action a rule runs clears it here.
+        self.scratch.forget_tried_pairs();
         let rule = st.rule;
         let rtype = self.grammar.rule_by_number.get(rule.0).r#type;
         let rflags = self.grammar.rule_by_number.get(rule.0).flags;
@@ -463,9 +466,9 @@ impl crate::grammar_applicator::Engine<'_> {
     }
 
     // [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+2]
-    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+2]
+    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+2]
     // [spec:cg3:req:robustness.accepted-grammars-run]
     /// C++ `reading_cb` lambda of `runRulesOnSingleWindow` — the per-matched-reading
     /// action. Dispatches every reading-level rule type. `&mut RRState` carries the
@@ -482,6 +485,9 @@ impl crate::grammar_applicator::Engine<'_> {
         &mut self,
         st: &mut RRState,
     ) -> Result<(), crate::error::RunError> {
+        // C++ clears index_ruleCohort_no in each mutating action; every
+        // action a rule runs clears it here.
+        self.scratch.forget_tried_pairs();
         let rule = st.rule;
         let (rtype, rflags, rnumber, rsub_reading) = {
             let r = self.grammar.rule_by_number.get(rule.0);

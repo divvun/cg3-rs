@@ -12,7 +12,7 @@
 >   bool in_barrier = false;
 > }
 
-> [spec:cg3:def:grammar-applicator.cg3.grammar-applicator+4]
+> [spec:cg3:def:grammar-applicator.cg3.grammar-applicator+5]
 > class GrammarApplicator {
 >   bool always_span = false;
 >   bool apply_mappings = true;
@@ -124,7 +124,7 @@
 >   uint64FlatHashSet index_icase_no;
 >   std::vector<uint32FlatHashSet> index_readingSet_yes;
 >   std::vector<uint32FlatHashSet> index_readingSet_no;
->   uint32FlatHashSet index_ruleCohort_no;  // PORT DIVERGENCE: not ported (drop-rule-cohort-index)
+>   uint32FlatHashSet index_ruleCohort_no;  // PORT DIVERGENCE: exact 64-bit keys (runtime-perf.rule-cohort-index)
 >   bool reset_cohorts_for_loop = false;
 >   bool finish_reading_loop = true;
 >   bool finish_cohort_loop = true;
@@ -1573,7 +1573,7 @@
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn]
 > uint32_t runRulesOnSingleWindow(SingleWindow& current, const uint32IntervalVector& rules)
 
-> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+2]
+> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn+3]
 > Applies a set of `rules` (one section's rule numbers) to `current` window and
 > returns an RV_* bitmask (RV_NOTHING=1, RV_SOMETHING=2, RV_DELIMITED=4,
 > RV_TRACERULE=8). Compute `intersects = current.valid_rules.intersect(rules)` —
@@ -1609,6 +1609,8 @@
 > If RV_TRACERULE was set, break. A `Sorter` guard re-sorts every
 > `rule_to_cohorts` set after each rule when needed. Finally OR RV_SOMETHING if
 > `section_did_something` and RV_DELIMITED if `delimited`; return `retval`.
+> PORT DIVERGENCE: the port's clears of `index_ruleCohort_no` differ; see
+> `[spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+4]`.
 >
 > PORT DIVERGENCE (`[spec:cg3:req:robustness.accepted-grammars-run]`): a rule
 > the input puts where it cannot be applied is a run error naming the rule,
@@ -1653,7 +1655,7 @@
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn]
 > bool runSingleRule(SingleWindow& current, const Rule& rule, RuleCallback reading_cb, RuleCallback cohort_cb)
 
-> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
+> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+2]
 > Walks the candidate cohorts of one rule, tests each cohort's readings against
 > target+contexts, and invokes the caller-supplied `reading_cb`/`cohort_cb` to
 > perform the rule action. Returns whether anything changed. Set
@@ -1672,8 +1674,9 @@
 > existing parent; REMPARENT/SWITCHPARENT with no parent. Then a per-(rule,cohort)
 > negative cache `index_ruleCohort_no` keyed by `hash_value(rule.number,
 > global_number)` skips cohorts known not to match (inserted eagerly) — PORT
-> DIVERGENCE: this visited-set is deleted, not ported (operator decision, plan
-> node `drop-rule-cohort-index`; see GrammarApplicator_runRules.md). Reset
+> DIVERGENCE: keyed exactly, cleared before any action and in the scheduling
+> loop, and unused while WITH runs its sub-rules; see
+> `[spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]`. Reset
 > per-cohort scratch (readings_plain, subs_any, regexgrps_*, unif_*). Push a
 > Rule_Context for this cohort. First inner loop over readings: descend to the
 > sub-reading (`get_sub_reading`), clear its `matched_target`/`matched_tests`, skip

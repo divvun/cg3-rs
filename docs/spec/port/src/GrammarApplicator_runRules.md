@@ -87,7 +87,7 @@
 > [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn]
 > uint32_t GrammarApplicator::runRulesOnSingleWindow(SingleWindow& current, const uint32IntervalVector& rules)
 
-> [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+3]
+> [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+4]
 > Applies a set of rules to one window, driving runSingleRule per rule and
 > supplying the per-rule-type action callbacks. Returns a bitmask over
 > {RV_NOTHING=1, RV_SOMETHING=2, RV_DELIMITED=4, RV_TRACERULE=8}. Init
@@ -226,11 +226,19 @@
 > the rule past `MAX_NESTING` (64) levels ends the run with
 > `RunError::NestingTooDeep` naming the rule. The C++ recurses until its stack
 > runs out.
+>
+> PORT DIVERGENCE (plan node `runtime-perf.rule-cohort-index`): the actions do
+> not clear `index_ruleCohort_no` one by one; the reading and cohort callbacks
+> clear it before running any action, mutating or not. This loop also clears it
+> after any `runSingleRule` call that reports a change (`rv ||
+> readings_changed`), which includes the RF_REPEAT case, and on bailout;
+> `runGrammarOnWindow` clears it per window. See
+> `[spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]`.
 
 > [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn]
 > bool GrammarApplicator::runSingleRule(SingleWindow& current, const Rule& rule, RuleCallback reading_cb, RuleCallback cohort_cb)
 
-> [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+2]
+> [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]
 > Iterates one rule over its candidate cohorts in the window, decides which
 > readings are valid targets (matching both the target set and all contextual
 > tests), and invokes the caller-supplied `reading_cb`/`cohort_cb` to perform the
@@ -264,13 +272,18 @@
 > insert ih (the cohort is assumed non-matching until proven otherwise; this
 > cache is cleared whenever a rule changes window state).
 >
-> PORT DIVERGENCE (operator decision, plan node `drop-rule-cohort-index`): the
-> `index_ruleCohort_no` step above is NOT ported. It is a visited-set for the
-> fixpoint scheduler (inserted before evaluation, hand-cleared at 19 mutation
-> sites) whose raw 32-bit key means a hash collision silently suppresses a rule
-> evaluation; interleaved benchmarking measured its benefit at noise level. The
-> port re-evaluates every (rule, cohort) pair each pass; the surrounding skip
-> conditions and per-cohort scratch reset are unchanged.
+> PORT DIVERGENCE (plan node `runtime-perf.rule-cohort-index`, which restored
+> the index after `drop-rule-cohort-index` removed it): the key is
+> `memo_key(rule.number, cohort->global_number)`
+> (`[spec:cg3:def:grammar-applicator-match-set.memo-key]`), exact where vislcg3's
+> 32-bit hash can collide and so suppress an evaluation; a pair with no key is
+> always evaluated. vislcg3 clears the index inside each mutating action; the
+> port clears it before any action runs, after any rule call that reports a
+> change, on bailout, and at each window
+> (`[spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn+4]`).
+> While WITH runs its sub-rules (`in_nested`) the index is neither read nor
+> written, as their runs are not a rule call the scheduling loop sees, and a
+> pair recorded there could be skipped after a change it never learned of.
 >
 > Per-cohort scratch reset: counters num_active=num_iff=num_immutable=0; a
 > reading_contexts vector; if rule.type==K_IFF set the working `type`=K_REMOVE
