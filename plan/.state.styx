@@ -418,6 +418,7 @@ assertions (
     {id wasm-core-include-error, kind @complete, author "brendan@necessary.nu", at 2026-12-03T11:03:26.847962Z}
     {id wasm-read-only-core-check, kind @complete, author "brendan@necessary.nu", at 2026-12-03T11:34:20.767221Z}
     {id runtime-perf.bench, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:00:47.086097Z}
+    {id runtime-perf.regex-shared-cache, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:23:44.134935Z}
 )
 
 impl_evidence (

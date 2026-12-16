@@ -202,20 +202,27 @@ pub fn compile_tag_regex(
 /// while matching uses the compiled form.
 // [spec:cg3:req:tag-regex.single-seam+1]
 // [spec:cg3:req:tag-regex.source-fidelity]
-/// Boxed so a [`TagRegex`] is one pointer.
+/// Behind an `Arc`, so a [`TagRegex`] is one pointer and its clones share one
+/// compiled program.
 ///
 /// The source string and the compiled program come to 104 bytes together, and a
 /// `Tag` holds an `Option<TagRegex>` whether or not it is a regex — which nearly
 /// none are. Inline, that made every tag in the arena carry the cost, at 248
 /// bytes a tag and roughly four cache lines each; the flag scans that walk the
-/// whole arena paid it per tag to read four bytes. Boxed, the cost follows the
-/// tags that actually have a pattern, and the indirection is charged on a path
-/// about to run a regex match, which dwarfs a pointer chase.
+/// whole arena paid it per tag to read four bytes. Behind a pointer, the cost
+/// follows the tags that actually have a pattern, and the indirection is charged
+/// on a path about to run a regex match, which dwarfs a pointer chase.
 ///
-/// The box lives HERE rather than at `Tag::regexp`, because the size is this
-/// type's business: a holder should not have to know how fat its field is, and
-/// `text_delimiters` and the `--nrules` filters get the same benefit for free.
-#[derive(Debug, Clone)]
+/// Shared rather than boxed because cloning a compiled regex is not cheap: the
+/// regex engine gives each clone a new, empty pool of match caches, so the
+/// clone's first match builds its lazy DFA from nothing. The matcher clones
+/// tags on its hottest path, and with a box every regex tag test started cold.
+///
+/// The pointer lives HERE rather than at `Tag::regexp`, because the size is
+/// this type's business: a holder should not have to know how fat its field
+/// is, and `text_delimiters` and the `--nrules` filters get the same benefit
+/// for free.
+#[derive(Debug)]
 struct TagRegexInner {
     source: String,
     compiled: Regex,
@@ -223,13 +230,13 @@ struct TagRegexInner {
 
 #[derive(Debug, Clone)]
 pub struct TagRegex {
-    inner: Box<TagRegexInner>,
+    inner: Arc<TagRegexInner>,
 }
 
 impl TagRegex {
     fn new(source: String, compiled: Regex) -> TagRegex {
         TagRegex {
-            inner: Box::new(TagRegexInner { source, compiled }),
+            inner: Arc::new(TagRegexInner { source, compiled }),
         }
     }
 
@@ -747,5 +754,14 @@ mod tests {
         );
         let re = TagRegex::new(r"((a+)+)b\2".to_string(), inner);
         assert!(!re.is_match(&haystack), "degrades to no match");
+    }
+
+    #[test]
+    fn a_clone_shares_the_compiled_program() {
+        let re = compile_tag_regex("^ab+c$", false).expect("compiles");
+        assert!(re.is_match("abbbc"));
+        let clone = re.clone();
+        assert!(Arc::ptr_eq(&re.inner, &clone.inner));
+        assert!(clone.is_match("abc"));
     }
 }
