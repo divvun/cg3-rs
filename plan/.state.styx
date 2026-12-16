@@ -288,6 +288,7 @@ derived_priorities (
     {id w4-tag-union-enum, priority 0, derived_at 2026-07-18T14:01:16.596631Z}
     {id w4-unsafe-elimination, priority 0, derived_at 2026-07-18T14:01:16.596631Z}
     {id w4-utf8-native-strings, priority 0, derived_at 2026-07-18T14:01:16.596631Z}
+    {id wasm-bindgen-0-2-130, priority 0, derived_at 2026-12-16T14:46:58.522527Z}
     {id wasm-core-include-error, priority 3, derived_at 2026-12-03T11:03:27.050845Z}
     {id wasm-read-only-core-check, priority 3, derived_at 2026-12-03T11:34:20.685098Z}
     {id wasm.bindings, priority 3, derived_at 2026-10-29T14:05:48.252065Z}
@@ -422,6 +423,8 @@ assertions (
     {id runtime-perf.rule-scratch-flat, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:27:39.348735Z}
     {id runtime-perf.tag-borrow, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:35:46.503134Z}
     {id runtime-perf.trie-hash-order, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:41:50.404851Z}
+    {id runtime-perf.parity-check, kind @doing, author "brendan@necessary.nu", at 2026-12-16T14:42:56.750837Z}
+    {id wasm-bindgen-0-2-130, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:46:42.203424Z}
 )
 
 impl_evidence (

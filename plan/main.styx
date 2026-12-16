@@ -4840,6 +4840,14 @@ children (
                     runtime-perf.trie-hash-order
                     runtime-perf.rule-scratch-flat
                 )
+                log (
+                    {
+                        at 2026-12-16T14:42:56.750837Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
         )
         log (
@@ -4848,6 +4856,28 @@ children (
                 author "brendan@necessary.nu"
                 kind @decision
                 text "Measured 2026-12-16 on macOS arm64 (load average 8-11). vislcg3 is v1.7.0 (4dd86c3c) built Release against ICU 78 at ../cg3-upstream/build; cg3-rs is 40d846d release. Grammars: lang-sme src/cg3/disambiguator.cg3, tools/grammarcheckers/grc-disambiguator.cg3 and grammarchecker.cg3, each compiled by vislcg3's cg-comp. Input: the first 3,000 cohorts of tools/grammarcheckers/errordata/suhttat-korp-analyzed-r117593.txt with trace, mapping, dependency and § tags stripped and removed readings restored. Wall time, C++ against Rust: 1.98 s vs 6.70 s, 8.67 s vs 22.37 s, 44.4 s vs 63.4 s. Peak RSS: 25 vs 47 MB, 38 vs 87 MB, 43 vs 95 MB. Outputs byte-identical in all three.\n\nCauses, from samply profiles of both: (1) the regexp memo key (pattern hash << 32 | input tag) meets flat_unordered_set's probe through its low 32 bits only, so lookups grow with the number of patterns; vislcg3 shares this and spends 57% (disambiguator) to 89% (grammarchecker) of its time there; (2) the matcher clones the Tag before each test, and cloning a regex_automata meta::Regex deliberately builds a new cache pool; (3) does_set_match_reading_tags and trie_level_entries collect and sort a trie level by hash on every call; (4) per-cohort BTreeMap/HashSet scratch in run_single_rule_body.\n\nPrototypes of (1)-(3), instructions retired in billions on the first 500 cohorts (C++ / Rust / +1 / +2 / +3): disambiguator 3.52 / 14.77 / 12.47 / 8.29 / 7.18; grc-disambiguator 6.47 / 22.03 / 18.43 / 14.90 / 14.15; grammarchecker 21.64 / 40.26 / 21.46 / 12.07 / 11.77. Output byte-identical throughout.\n\nOperator decisions: the full tree as decomposed here, every fix depending on the bench; the memo fix mixes the key itself, bumping the three sem rules that spell it out, rather than changing the set's hash."
+            }
+        )
+    }
+
+    {
+        id wasm-bindgen-0-2-130
+        title "Pin wasm-bindgen to 0.2.130, the CLI the build machine has: the three wasm crates pin 0.2.118, so js/build.mjs and the wasm read-only-core check refuse every build there"
+        kind @build
+        sealed true
+        log (
+            {
+                at 2026-12-16T14:43:28.199369Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-16T14:46:42.203424Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
             }
         )
     }
