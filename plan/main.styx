@@ -4996,4 +4996,28 @@ children (
             }
         )
     }
+
+    {
+        id subreading-possible-sets
+        title "Record that the dropped possible_sets prune changes output, and pin the port's answer: a failed (0 X) test makes vislcg3 skip a later (0/1 X) whose sub-reading carries X (divvun/cg3-rs#3); the port follows the test as written"
+        kind @test
+        implements {
+            target-impl ([spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn] [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn])
+        }
+        log (
+            {
+                at 2026-12-16T18:17:01.890659Z
+                author "brendan@necessary.nu"
+                kind @decision
+                text "Operator decision (2026-12-16), on divvun/cg3-rs#3: keep the port's output and record the divergence, rather than restore vislcg3's possible_sets negative write. Cause, from v1.7.0 GrammarApplicator_matchSet.cpp (doesSetMatchCohortNormal): after a failed context test, vislcg3 clears the set's bit in cohort.possible_sets unless the failing test itself had a sub-reading offset (was_sub). A failed (0 X) on the main readings therefore marks X impossible for the whole cohort, though a sub-reading may carry it, and a later (0/1 X) returns false at the possible_sets pre-check without looking. The port dropped that write in matcher-doc-split.possible-sets-prune, whose benchmark saw identical output on the test corpus; issue #3 is a case the corpus did not have. This explains every row of the reporter's table, including a differently named set with the same contents, since vislcg3 merges sets with identical contents. The operator also approved replying on the issue and closing it once this lands."
+            }
+
+            {
+                at 2026-12-16T18:17:02.002093Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
+    }
 )

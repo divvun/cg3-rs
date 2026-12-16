@@ -1318,9 +1318,9 @@ impl<'a> Matcher<'a> {
     }
 
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn+1]
     // [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn]
-    // [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn]
+    // [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn+1]
     // [spec:cg3:req:robustness.accepted-grammars-run]
     /// Normal cohort matching: the set matches if ANY eligible reading matches.
     pub fn does_set_match_cohort_normal(
@@ -1425,7 +1425,9 @@ impl<'a> Matcher<'a> {
         // index_ruleCohort_no visited-set, and interleaved A/B put its benefit
         // at noise level. `possible_sets` remains the conservative may-match
         // index maintained by reflow and the stream parsers; the matcher only
-        // READS it.
+        // READS it. The C++ clear also fired when a sub-reading carried the set,
+        // so a later sub-reading test of it failed unseen; the port's answer
+        // differs there (divvun/cg3-rs#3), by operator decision.
 
         Ok(retval)
     }

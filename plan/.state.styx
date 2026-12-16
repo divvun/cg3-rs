@@ -150,6 +150,7 @@ rule_versions (
     {id cg3:sem:flat-unordered-map.cg3.flat-unordered-map.hash-value-sz-fn, version 1}
     {id cg3:sem:flat-unordered-set.cg3.flat-unordered-set.hash-value-sz-fn, version 1}
     {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn, version 1}
+    {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn, version 1}
     {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn, version 1}
     {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn, version 1}
     {id cg3:sem:grammar-applicator-reflow.cg3.grammar-applicator.add-tag-to-reading-fn, version 0}
@@ -158,6 +159,7 @@ rule_versions (
     {id cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn, version 2}
     {id cg3:sem:grammar-applicator.cg3.grammar-applicator.add-tag-to-reading-fn, version 0}
     {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn, version 1}
+    {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn, version 1}
     {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn, version 1}
     {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn, version 1}
     {id cg3:sem:jsonl-applicator.cg3.jsonl-applicator.add-single-mapping-fn, version 0}
@@ -243,6 +245,7 @@ derived_priorities (
     {id runtime-perf.rule-scratch-flat, priority 1, derived_at 2026-12-16T14:01:00.634787Z}
     {id runtime-perf.tag-borrow, priority 1, derived_at 2026-12-16T14:01:00.634787Z}
     {id runtime-perf.trie-hash-order, priority 1, derived_at 2026-12-16T14:01:00.634787Z}
+    {id subreading-possible-sets, priority 0, derived_at 2026-12-16T18:19:50.861488Z}
     {id swift-package.build, priority 2, derived_at 2026-12-03T09:53:08.469356Z}
     {id swift-package.compile, priority 2, derived_at 2026-12-03T09:53:08.469356Z}
     {id swift-package.parity, priority 3, derived_at 2026-12-03T09:53:08.469356Z}
@@ -903,6 +906,16 @@ impl_evidence (
         {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn, version 1}
         {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn, version 1}
         {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn, version 1}
+    )}
+    {id subreading-possible-sets, covered_rules (
+        cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn
+        cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn
+    ), covered_claims (
+        {impl_name target-impl, rule cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn}
+        {impl_name target-impl, rule cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn}
+    ), rule_versions_seen (
+        {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn, version 1}
+        {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn, version 1}
     )}
     {id swift-package.build, covered_rules (
         cg3:req:swift.linking

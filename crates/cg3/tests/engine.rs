@@ -433,6 +433,58 @@ fn two_pipelines_share_one_grammar_core() {
     );
 }
 
+/// A failed `(0 SgNom)` on a cohort's main readings does not stop a later
+/// `(0/1 SgNom)` from finding SgNom on a sub-reading. vislcg3 marks the set
+/// impossible for the whole cohort after the first test and skips the second
+/// rule; the port keeps the bit and applies it, as the test reads
+/// (divvun/cg3-rs#3, from lang-sme's disambiguator).
+// [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn+1/test]
+// [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn+1/test]
+#[test]
+fn a_failed_main_test_leaves_subreadings_testable() -> Result<(), String> {
+    use cg3::grammar::GrammarCore;
+    use cg3::grammar_applicator::GrammarApplicator;
+    use cg3::textual_parser::TextualParser;
+    use std::sync::Arc;
+
+    const GRAMMAR: &str = "DELIMITERS = \"<.>\" ;\n\
+        LIST SgGen = Cmp/SgGen ;\nLIST SgNom = Cmp/SgNom ;\nSECTION\n\
+        REMOVE SgGen (0 SgNom) ;\nREMOVE SUB:1 SgGen (0/1 SgNom) ;\n";
+    const STREAM: &str = "\"<ealáhusovddideami->\"\n\
+        \t\"ovddideapmi\" N Cmp/SgGen\n\t\t\"ealáhus\" N Cmp/SgGen\n\
+        \t\"ovddideapmi\" N Cmp/SgGen\n\t\t\"ealáhus\" N Cmp/SgNom\n\
+        \t\"ealáhusovddideapmi\" N Cmp/SgGen\n";
+
+    fn applied(grammar: &str, stream: &str) -> String {
+        let mut parser = TextualParser::new(GrammarCore::default(), false);
+        parser
+            .parse_grammar_named(grammar.as_bytes(), "subreading.cg3")
+            .expect("grammar parses");
+        let core = parser.grammar.finish().expect("reindex");
+        let mut app = GrammarApplicator::from_core(Arc::new(core)).expect("applicator");
+        let mut out: Vec<u8> = Vec::new();
+        app.run_grammar_on_text(
+            &mut std::io::Cursor::new(stream.as_bytes().to_vec()),
+            &mut out,
+        )
+        .expect("the run completes");
+        String::from_utf8(out).expect("utf-8 output")
+    }
+    fn sub_rule_applied(output: String) -> Result<(), String> {
+        let port = "\"<ealáhusovddideami->\"\n\
+            \t\"ovddideapmi\" N Cmp/SgGen\n\t\t\"ealáhus\" N Cmp/SgNom\n\
+            \t\"ealáhusovddideapmi\" N Cmp/SgGen\n";
+        if output == STREAM {
+            return Err("the SUB:1 rule was skipped, as vislcg3 skips it".into());
+        }
+        if output != port {
+            return Err(format!("unexpected output:\n{output}"));
+        }
+        Ok(())
+    }
+    sub_rule_applied(applied(GRAMMAR, STREAM))
+}
+
 /// An applicator whose grammar is replaced whole runs the new one.
 ///
 /// The applicator keeps its own handle on the grammar's core so its engine can

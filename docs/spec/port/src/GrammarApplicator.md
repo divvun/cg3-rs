@@ -473,7 +473,7 @@
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn]
 > bool doesSetMatchCohortNormal(Cohort& cohort, const uint32_t set, dSMC_Context* context = nullptr)
 
-> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn]
+> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn+1]
 > Tests whether ANY reading of a cohort matches a set (the default "some reading"
 > semantics). Early-out via the `possible_sets` bitset: unless the context has
 > LOOK_DELETED/DELAYED/IGNORED/NOT, if `set` is beyond `possible_sets` size or its
@@ -493,7 +493,9 @@
 > matched_target and not ACTIVE/INACTIVE, and the set isn't in `grammar->sets_any`,
 > and the test wasn't a sub-reading test, clear the set's bit in
 > `cohort.possible_sets` (so this cohort is skipped for this set next time). Return
-> retval.
+> retval. PORT DIVERGENCE: the port never clears the bit, which changes output
+> where sub-readings carry the set; see
+> `[spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn+1]`.
 
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-test-linked-fn]
 > inline bool doesSetMatchCohort_testLinked(Cohort& cohort, const Set& theset, dSMC_Context* context = nullptr)

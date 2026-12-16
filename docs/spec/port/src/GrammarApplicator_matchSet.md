@@ -204,7 +204,7 @@
 > [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn]
 > bool GrammarApplicator::doesSetMatchCohortNormal(Cohort& cohort, const uint32_t set, dSMC_Context* context)
 
-> [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn]
+> [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn+1]
 > Normal (non-careful) cohort matching: the set matches the cohort if ANY
 > eligible reading matches. `retval` starts false. Same early-out guard as the
 > careful variant: if context present AND none of POS_LOOK_DELETED/DELAYED/
@@ -246,6 +246,18 @@
 > reads it but never writes it, so a failed careful match leaves the bit set
 > and future tests simply re-evaluate. All reads (the early-out guards above
 > and the runRules target pre-filter) are unchanged.
+>
+> This changes output where sub-readings are involved. vislcg3 clears the bit
+> after a failed test without a sub-reading offset even when a sub-reading of
+> the cohort carries the set, so a later test of the same set at a sub-reading
+> offset, such as `(0/1 X)` after a failed `(0 X)`, fails at the early-out guard
+> without looking at the sub-reading. The port looks, and so follows the test
+> as written: with `REMOVE X (0 Y)` before `REMOVE SUB:1 X (0/1 Y)`, the second
+> rule applies to a cohort whose readings carry `Y` only in sub-readings, where
+> vislcg3 skips it. Sets with the same contents are one set in a compiled
+> grammar, so a differently named set with the same tags has the same effect.
+> Found in lang-sme's disambiguator (divvun/cg3-rs#3); kept by operator
+> decision (plan node `subreading-possible-sets`).
 
 > [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-test-linked-fn]
 > inline bool GrammarApplicator::doesSetMatchCohort_testLinked(Cohort& cohort, const Set& theset, dSMC_Context* context)
