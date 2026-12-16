@@ -623,3 +623,152 @@ fn concat_builds_string() {
     details::_concat(&mut m, &["y", "z"]);
     assert_eq!(m, "xyz");
 }
+
+/// MurmurHash3's finaliser run backwards: each `x ^= x >> 33` undoes itself
+/// because the shift is at least half the width, and each multiplier is odd
+/// and so has an inverse mod 2^64.
+fn unmix(mut x: u64) -> u64 {
+    fn inverse(c: u64) -> u64 {
+        let mut y = c;
+        for _ in 0..5 {
+            y = y.wrapping_mul(2u64.wrapping_sub(c.wrapping_mul(y)));
+        }
+        y
+    }
+    x ^= x >> 33;
+    x = x.wrapping_mul(inverse(0xc4ce_b9fe_1a85_ec53));
+    x ^= x >> 33;
+    x = x.wrapping_mul(inverse(0xff51_afd7_ed55_8ccd));
+    x ^ (x >> 33)
+}
+
+// [spec:cg3:def:grammar-applicator-match-set.memo-key/test]
+#[test]
+fn memo_key_is_murmur3_finaliser_of_packed_pair() -> Result<(), String> {
+    struct Keyed {
+        key: Option<u64>,
+        packed: u64,
+        expected: u64,
+    }
+    fn key_pair(hi: u32, lo: u32, expected: u64) -> Keyed {
+        Keyed {
+            key: memo_key(hi, lo),
+            packed: make_64(hi, lo),
+            expected,
+        }
+    }
+    fn finaliser_of_packed(
+        Keyed {
+            key,
+            packed,
+            expected,
+        }: Keyed,
+    ) -> Result<(), String> {
+        let key = key.ok_or(format!("{packed:#x} has no key"))?;
+        if key != expected {
+            return Err(format!("{packed:#x} keys to {key:#x}, not {expected:#x}"));
+        }
+        if unmix(key) != packed {
+            return Err(format!("{key:#x} does not unmix to {packed:#x}"));
+        }
+        Ok(())
+    }
+    for (hi, lo, expected) in [
+        (0, 0, 0),
+        (1, 2, 0x10b3_e08d_1421_926a),
+        (0xDEAD_BEEF, 0x0BAD_F00D, 0x9a9a_e317_2570_a50f),
+    ] {
+        finaliser_of_packed(key_pair(hi, lo, expected))?;
+    }
+    Ok(())
+}
+
+// The memo sets probe from a key's low bits. Packed keys for many patterns
+// against one input tag share all of them; mixed keys spread out.
+// [spec:cg3:def:grammar-applicator-match-set.memo-key/test]
+#[test]
+fn memo_key_spreads_patterns_tried_on_one_tag() -> Result<(), String> {
+    struct Slots {
+        mixed: usize,
+        packed: usize,
+        refused: usize,
+    }
+    fn low_slots(patterns: u32, input: u32) -> Slots {
+        let mut mixed = std::collections::HashSet::new();
+        let mut packed = std::collections::HashSet::new();
+        let mut refused = 0;
+        for i in 0..patterns {
+            let pattern = i.wrapping_mul(0x9E37_79B9);
+            match memo_key(pattern, input) {
+                Some(key) => _ = mixed.insert(key & 0xFFF),
+                None => refused += 1,
+            }
+            packed.insert(make_64(pattern, input) & 0xFFF);
+        }
+        Slots {
+            mixed: mixed.len(),
+            packed: packed.len(),
+            refused,
+        }
+    }
+    fn spread_over_the_table(
+        Slots {
+            mixed,
+            packed,
+            refused,
+        }: Slots,
+    ) -> Result<(), String> {
+        if refused != 0 {
+            return Err(format!("{refused} patterns got no key"));
+        }
+        if packed != 1 {
+            return Err(format!("packed keys took {packed} slots, not 1"));
+        }
+        // 1024 keys over 4096 slots: about 906 distinct slots if spread at random.
+        if mixed <= 850 {
+            return Err(format!("mixed keys took only {mixed} slots"));
+        }
+        Ok(())
+    }
+    spread_over_the_table(low_slots(1024, 0x0BAD_F00D))
+}
+
+// [spec:cg3:def:grammar-applicator-match-set.memo-key/test]
+#[test]
+fn memo_key_refuses_the_flat_sets_sentinels() -> Result<(), String> {
+    use crate::flat_unordered_set::Sentinel;
+    struct AroundSentinel {
+        at: Option<u64>,
+        next: Option<u64>,
+        next_packed: u64,
+    }
+    fn around(sentinel: u64) -> AroundSentinel {
+        let preimage = unmix(sentinel);
+        let (hi, lo) = ((preimage >> 32) as u32, preimage as u32);
+        AroundSentinel {
+            at: memo_key(hi, lo),
+            next: memo_key(hi, lo.wrapping_add(1)),
+            next_packed: make_64(hi, lo.wrapping_add(1)),
+        }
+    }
+    fn refused_but_neighbour_kept(
+        AroundSentinel {
+            at,
+            next,
+            next_packed,
+        }: AroundSentinel,
+    ) -> Result<(), String> {
+        if let Some(key) = at {
+            return Err(format!("a sentinel's preimage got the key {key:#x}"));
+        }
+        let next = next.ok_or(format!("{next_packed:#x} has no key"))?;
+        if unmix(next) != next_packed {
+            return Err(format!("{next:#x} does not unmix to {next_packed:#x}"));
+        }
+        Ok(())
+    }
+    for sentinel in [<u64 as Sentinel>::EMPTY, <u64 as Sentinel>::DEL] {
+        refused_but_neighbour_kept(around(sentinel))?;
+    }
+    Ok(())
+}

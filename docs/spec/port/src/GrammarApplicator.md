@@ -394,11 +394,12 @@
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn]
 > uint32_t doesRegexpMatchLine(const Reading& reading, const Tag& tag, bool bypass_index = false)
 
-> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn]
+> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn+1]
 > Matches a regex tag against a reading's whole tag-line string (`ordered`-mode
 > `<...>r` line regexes). `gc = uregex_groupCount(tag.regexp)`. Index key here is
-> keyed differently: `ih = (uint64(reading.tags_string_hash) << 32) | tag.hash`
-> (reading hash high, regex tag hash low). Unless `bypass_index`: if
+> keyed differently: `ih = memo_key(reading.tags_string_hash, tag.hash)`
+> (reading hash first, regex tag hash second; `[spec:cg3:def:grammar-applicator-match-set.memo-key]`, and a pair with no key
+> skips every lookup and insert). Unless `bypass_index`: if
 > `index_regexp_no` contains `ih`, match=0; else if `gc==0` and
 > `index_regexp_yes` contains `ih`, match=`reading.tags_string_hash`. Otherwise
 > `uregex_setText(tag.regexp, reading.tags_string.data(), size, &status)`
@@ -586,10 +587,11 @@
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn]
 > uint32_t doesTagMatchIcase(uint32_t test, const Tag& tag, bool bypass_index = false)
 
-> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn]
+> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn+1]
 > Tests whether input tag `test` equals `tag` case-insensitively (NOT a regex —
-> a full-string case-fold comparison). Index key `ih = (uint64(tag.hash) << 32) |
-> test`. Unless `bypass_index`: if `index_icase_no` contains `ih`, match=0; else
+> a full-string case-fold comparison). Index key `ih = memo_key(tag.hash, test)`
+> (`[spec:cg3:def:grammar-applicator-match-set.memo-key]`; a pair with no key skips every lookup and insert). Unless
+> `bypass_index`: if `index_icase_no` contains `ih`, match=0; else
 > if `index_icase_yes` contains `ih`, match=`test`. Otherwise fetch `itag =
 > grammar->single_tags[test]` and compute `ux_strCaseCompare(tag.tag, itag.tag)`
 > (returns true when the two whole strings are equal ignoring case); on true set
@@ -666,14 +668,14 @@
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn]
 > uint32_t doesTagMatchRegexp(uint32_t test, const Tag& tag, bool bypass_index = false)
 
-> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn]
+> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn+1]
 > Tests whether the input tag `test` (a tag hash) matches the compiled regular
 > expression stored on `tag` (uses only `tag.hash` and `tag.regexp`). Returns the
 > matched input tag's hash on success, else 0. Steps: query
 > `gc = uregex_groupCount(tag.regexp)` (number of capture groups, not counting
-> group 0). Build the index key `ih = (uint64(tag.hash) << 32) | test` (regex tag
-> hash in the high 32 bits, input tag hash truncated to 32 bits in the low).
-> Cache lookup (unless `bypass_index`): if `index_regexp_no` contains `ih`,
+> group 0). Build the index key `ih = memo_key(tag.hash, test)` (regex tag hash
+> first, input tag hash second; `[spec:cg3:def:grammar-applicator-match-set.memo-key]`, and a pair with no key skips every lookup
+> and insert). Cache lookup (unless `bypass_index`): if `index_regexp_no` contains `ih`,
 > match=0. Else if `gc == 0` AND `index_regexp_yes` contains `ih`, match=`test`
 > (regexes WITH capture groups deliberately never read the yes-cache, so they
 > re-run to re-capture). Otherwise do the real match: fetch the input tag `itag`

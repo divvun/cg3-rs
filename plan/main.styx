@@ -4713,9 +4713,25 @@ children (
                 id runtime-perf.memo-key
                 title "Mix the regexp and icase memo keys through a 64-bit bijection: the packed (pattern hash, input tag) key reaches the flat set's probe through its low 32 bits only, so every pattern tried on one input tag shares a probe chain and lookups grow with the pattern count"
                 implements {
-                    target-impl ([spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn] [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn] [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn])
+                    target-impl (
+                        [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn]
+                        [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn]
+                        [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn]
+                        [spec:cg3:def:grammar-applicator-match-set.memo-key]
+                        [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn]
+                        [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn]
+                        [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn]
+                    )
                 }
                 deps (runtime-perf.bench)
+                log (
+                    {
+                        at 2026-12-16T14:01:26.56416Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

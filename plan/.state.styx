@@ -3,6 +3,7 @@ schema_version 8
 last_sync_at 2026-12-03T11:34:20.685098Z
 
 rule_versions (
+    {id cg3:def:grammar-applicator-match-set.memo-key, version 0}
     {id cg3:def:grammar-applicator.cg3.unif-key, version 0}
     {id cg3:def:options-conv.options-conv.options, version 0}
     {id cg3:def:options.options.options, version 0}
@@ -148,14 +149,17 @@ rule_versions (
     {id cg3:sem:cg-relabel.end-program-fn, version 3}
     {id cg3:sem:flat-unordered-map.cg3.flat-unordered-map.hash-value-sz-fn, version 1}
     {id cg3:sem:flat-unordered-set.cg3.flat-unordered-set.hash-value-sz-fn, version 1}
-    {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn, version 0}
-    {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn, version 0}
-    {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn, version 0}
+    {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn, version 1}
+    {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn, version 1}
+    {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn, version 1}
     {id cg3:sem:grammar-applicator-reflow.cg3.grammar-applicator.add-tag-to-reading-fn, version 0}
     {id cg3:sem:grammar-applicator-run-grammar.cg3.grammar-applicator.run-grammar-on-text-fn, version 2}
     {id cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn, version 3}
     {id cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn, version 2}
     {id cg3:sem:grammar-applicator.cg3.grammar-applicator.add-tag-to-reading-fn, version 0}
+    {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn, version 1}
+    {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn, version 1}
+    {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn, version 1}
     {id cg3:sem:jsonl-applicator.cg3.jsonl-applicator.add-single-mapping-fn, version 0}
     {id cg3:sem:jsonl-applicator.cg3.jsonl-applicator.build-json-reading-fn, version 1}
     {id cg3:sem:jsonl-applicator.cg3.jsonl-applicator.build-json-tags-fn, version 1}
@@ -859,6 +863,31 @@ impl_evidence (
     ), rule_versions_seen (
         {id cg3:req:diagnostics.sidecar, version 1}
         {id cg3:req:diagnostics.sidecar-identity, version 0}
+    )}
+    {id runtime-perf.memo-key, covered_rules (
+        cg3:def:grammar-applicator-match-set.memo-key
+        cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn
+        cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn
+        cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn
+        cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn
+        cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn
+        cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn
+    ), covered_claims (
+        {impl_name target-impl, rule cg3:def:grammar-applicator-match-set.memo-key}
+        {impl_name target-impl, rule cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn}
+        {impl_name target-impl, rule cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn}
+        {impl_name target-impl, rule cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn}
+        {impl_name target-impl, rule cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn}
+        {impl_name target-impl, rule cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn}
+        {impl_name target-impl, rule cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn}
+    ), rule_versions_seen (
+        {id cg3:def:grammar-applicator-match-set.memo-key, version 0}
+        {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn, version 1}
+        {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn, version 1}
+        {id cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn, version 1}
+        {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn, version 1}
+        {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn, version 1}
+        {id cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn, version 1}
     )}
     {id swift-package.build, covered_rules (
         cg3:req:swift.linking

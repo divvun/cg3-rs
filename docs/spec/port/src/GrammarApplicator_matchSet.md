@@ -31,6 +31,29 @@
 > 1-based capture group texts from the last match's Captures; a group that did
 > not participate yields an empty string (ICU returns len 0 for it).
 
+> [spec:cg3:def:grammar-applicator-match-set.memo-key]
+> `memo_key(hi, lo)` is the key the regexp and icase memo sets
+> (`index_regexp_yes`/`_no`, `index_icase_yes`/`_no`) store for a pair of
+> 32-bit tag hashes: the packed value `(UI64(hi) << 32) | lo` passed through
+> MurmurHash3's 64-bit finaliser (`x ^= x >> 33; x *= 0xff51afd7ed558ccd;
+> x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53; x ^= x >> 33`, wrapping). The finaliser
+> is a bijection on 64-bit values, so two pairs share a key exactly when they
+> are the same pair, and the memo answers what the packed value answered. When
+> the result is one of the two values `flat_unordered_set` reserves
+> (`u64::MAX` and `u64::MAX - 1`) the pair has no key: the caller neither looks
+> it up nor records it, and runs the match every time.
+>
+> PORT DIVERGENCE: vislcg3 stores the packed value itself.
+> `flat_unordered_set` takes its first probe slot and every later step from the
+> key's low bits alone, which for a packed key are the input tag's hash, so
+> every pattern tried against one input tag shares one probe chain, and chains
+> that meet merge. A lookup then costs time in proportion to the number of
+> patterns: on lang-sme's grammarchecker.cg3 vislcg3 spends 89% of its run in
+> that probe. Mixing spreads the pairs over the whole table. A packed key could
+> also be a reserved value, for `(u32::MAX, u32::MAX)` and
+> `(u32::MAX, u32::MAX - 1)`; with no key for those, no pair can reach the set
+> as a sentinel (`[spec:cg3:req:robustness.reserved-keys]`).
+
 > [spec:cg3:def:grammar-applicator-match-set.cg3.check-options-fn]
 > inline bool _check_options(std::vector<Reading*>& rv, uint32_t options, size_t nr)
 
@@ -52,11 +75,12 @@
 > [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn]
 > uint32_t GrammarApplicator::doesRegexpMatchLine(const Reading& reading, const Tag& tag, bool bypass_index)
 
-> [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn]
+> [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn+1]
 > Ordered-mode helper (marked "ToDo: Remove for real ordered mode") that tests
 > a regexp tag against a reading's whole concatenated tag string rather than
 > against its individual tags. Steps: compute `gc = uregex_groupCount(tag.regexp)`.
-> Build a 64-bit index key `ih = (UI64(reading.tags_string_hash) << 32) | tag.hash`.
+> Build the index key `ih = memo_key(reading.tags_string_hash, tag.hash)`
+> (`[spec:cg3:def:grammar-applicator-match-set.memo-key]`; a pair with no key skips every lookup and insert below).
 > Memoization: if `!bypass_index` and `index_regexp_no` contains `ih`, return 0
 > (cached non-match). Else if `!bypass_index` and `gc == 0` and
 > `index_regexp_yes` contains `ih`, return `reading.tags_string_hash` (cached
@@ -355,10 +379,11 @@
 > [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn]
 > uint32_t GrammarApplicator::doesTagMatchIcase(uint32_t test, const Tag& tag, bool bypass_index)
 
-> [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn]
+> [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn+1]
 > Case-insensitively tests whether an input tag (`test`, a tag hash) equals a
 > case-insensitive pattern tag (`tag`), with a yes/no memo cache. `match = 0`.
-> Build 64-bit key `ih = (UI64(tag.hash) << 32) | test`. If `!bypass_index` and
+> Build the key `ih = memo_key(tag.hash, test)` (`[spec:cg3:def:grammar-applicator-match-set.memo-key]`; a pair with no key
+> skips every lookup and insert below). If `!bypass_index` and
 > `index_icase_no` contains `ih`, return 0. Else if `!bypass_index` and
 > `index_icase_yes` contains `ih`, return `test`. Otherwise look up the input
 > tag `itag = *grammar->single_tags.find(test)->second` and compare with
@@ -472,12 +497,13 @@
 > [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn]
 > uint32_t GrammarApplicator::doesTagMatchRegexp(uint32_t test, const Tag& tag, bool bypass_index)
 
-> [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn]
+> [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn+1]
 > Tests whether one input tag (`test`, a tag hash) matches a regexp pattern
 > tag (`tag`), with a yes/no memo cache and optional capture harvesting.
-> Compute `gc = uregex_groupCount(tag.regexp)`. `match = 0`. Build key `ih =
-> (UI64(tag.hash) << 32) | test`. If `!bypass_index` and `index_regexp_no`
-> contains `ih`, return 0. Else if `!bypass_index` and `gc == 0` and
+> Compute `gc = uregex_groupCount(tag.regexp)`. `match = 0`. Build the key
+> `ih = memo_key(tag.hash, test)` (`[spec:cg3:def:grammar-applicator-match-set.memo-key]`; a pair with no key skips every lookup
+> and insert below). If `!bypass_index` and `index_regexp_no` contains `ih`,
+> return 0. Else if `!bypass_index` and `gc == 0` and
 > `index_regexp_yes` contains `ih`, return `test` (positive results are cached
 > only when the pattern has no capture groups). Otherwise: look up `itag =
 > *grammar->single_tags.find(test)->second`; set the regex subject to the input

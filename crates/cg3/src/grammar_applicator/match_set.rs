@@ -35,12 +35,12 @@
 //! group yields an empty string), advancing `regexgrp_ct`.
 //!
 //! CACHE conditions reproduced exactly (yes/no memo):
-//!   - regexp: key `ih = make_64(tag.hash, test)` (line: `make_64(tags_string_hash,
-//!     tag.hash)`); read `index_regexp_no` always; read `index_regexp_yes` only
-//!     when `gc == 0`; on match, write `index_regexp_yes` ONLY when NOT capturing
+//!   - regexp: key `ih = memo_key(tag.hash, test)` (line: `memo_key(tags_string_hash,
+//!     tag.hash)`); a pair `memo_key` refuses is neither looked up nor recorded;
+//!     read `index_regexp_no` always; read `index_regexp_yes` only when `gc == 0`; on match, write `index_regexp_yes` ONLY when NOT capturing
 //!     (i.e. not (gc>0 && ctx frame present && frame.regexgrps set)); on non-match
 //!     write `index_regexp_no`.
-//!   - icase: key `make_64(tag.hash, test)`; read/write `index_icase_{no,yes}`.
+//!   - icase: key `memo_key(tag.hash, test)`; read/write `index_icase_{no,yes}`.
 //!   - readingSet: `index_reading_set_{no,yes}[set]` keyed by `reading.hash`; only
 //!     consulted/written when `!bypass_index && !unif_mode`; the negative cache is
 //!     additionally skipped when the set is ST_TAG_UNIFY or `unif_mode`.
@@ -73,7 +73,7 @@ use crate::contextual_test::{
 };
 use crate::error::{RuleInapplicable, RunError};
 use crate::grammar::Grammar;
-use crate::inlines::{NUMERIC_MAX, NUMERIC_MIN, hash_value_str, make_64};
+use crate::inlines::{NUMERIC_MAX, NUMERIC_MIN, hash_value_str, memo_key};
 use crate::math_parser::MathParser;
 use crate::rule::RF_CAPTURE_UNIF;
 use crate::set::{ST_CHILD_UNIFY, ST_SPECIAL};
@@ -1571,18 +1571,21 @@ impl Matcher<'_> {
     }
 
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-regexp-fn+1]
     // [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn]
-    // [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn]
+    // [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-regexp-fn+1]
     /// Tests whether input tag `test` matches regexp pattern `tag`, with a yes/no
     /// memo cache and optional capture harvesting.
     pub fn does_tag_match_regexp(&mut self, test: u32, tag: &Tag, bypass_index: bool) -> u32 {
         let gc = group_count(tag);
         let mut m: u32 = 0;
-        let ih = make_64(tag.hash.get(), test);
-        if !bypass_index && self.scratch.index_regexp_no.contains(ih) {
+        let ih = memo_key(tag.hash.get(), test);
+        if !bypass_index && ih.is_some_and(|k| self.scratch.index_regexp_no.contains(k)) {
             m = 0;
-        } else if !bypass_index && gc == 0 && self.scratch.index_regexp_yes.contains(ih) {
+        } else if !bypass_index
+            && gc == 0
+            && ih.is_some_and(|k| self.scratch.index_regexp_yes.contains(k))
+        {
             m = test;
         } else {
             // itag = *(grammar->single_tags.find(test)->second)
@@ -1599,28 +1602,30 @@ impl Matcher<'_> {
                 m = itag_hash;
             }
             if m != 0 {
-                if !self.capture_groups(gc, tag, &itag_text) {
-                    self.scratch.index_regexp_yes.insert(ih);
+                if !self.capture_groups(gc, tag, &itag_text)
+                    && let Some(k) = ih
+                {
+                    self.scratch.index_regexp_yes.insert(k);
                 }
-            } else {
-                self.scratch.index_regexp_no.insert(ih);
+            } else if let Some(k) = ih {
+                self.scratch.index_regexp_no.insert(k);
             }
         }
         m
     }
 
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-icase-fn+1]
     // [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn]
-    // [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn]
+    // [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-icase-fn+1]
     /// Case-insensitive whole-string equality of input tag `test` vs pattern
     /// `tag`, with a yes/no memo cache.
     pub fn does_tag_match_icase(&mut self, test: u32, tag: &Tag, bypass_index: bool) -> u32 {
         let mut m: u32 = 0;
-        let ih = make_64(tag.hash.get(), test);
-        if !bypass_index && self.scratch.index_icase_no.contains(ih) {
+        let ih = memo_key(tag.hash.get(), test);
+        if !bypass_index && ih.is_some_and(|k| self.scratch.index_icase_no.contains(k)) {
             m = 0;
-        } else if !bypass_index && self.scratch.index_icase_yes.contains(ih) {
+        } else if !bypass_index && ih.is_some_and(|k| self.scratch.index_icase_yes.contains(k)) {
             m = test;
         } else {
             let (itag_hash, itag_text) = {
@@ -1632,19 +1637,21 @@ impl Matcher<'_> {
             if eq_ignore_case(&tag.tag, &itag_text) {
                 m = itag_hash;
             }
-            if m != 0 {
-                self.scratch.index_icase_yes.insert(ih);
-            } else {
-                self.scratch.index_icase_no.insert(ih);
+            if let Some(k) = ih {
+                if m != 0 {
+                    self.scratch.index_icase_yes.insert(k);
+                } else {
+                    self.scratch.index_icase_no.insert(k);
+                }
             }
         }
         m
     }
 
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-regexp-match-line-fn+1]
     // [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn]
-    // [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn]
+    // [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-regexp-match-line-fn+1]
     /// Ordered-mode helper (C++ "ToDo: Remove for real ordered mode"): tests a
     /// regexp tag against the reading's concatenated `tags_string`.
     pub fn does_regexp_match_line(
@@ -1659,10 +1666,13 @@ impl Matcher<'_> {
             let r = self.readings.get(reading.0);
             (r.tags_string_hash, r.tags_string.clone())
         };
-        let ih = make_64(tsh, tag.hash.get());
-        if !bypass_index && self.scratch.index_regexp_no.contains(ih) {
+        let ih = memo_key(tsh, tag.hash.get());
+        if !bypass_index && ih.is_some_and(|k| self.scratch.index_regexp_no.contains(k)) {
             m = 0;
-        } else if !bypass_index && gc == 0 && self.scratch.index_regexp_yes.contains(ih) {
+        } else if !bypass_index
+            && gc == 0
+            && ih.is_some_and(|k| self.scratch.index_regexp_yes.contains(k))
+        {
             m = tsh;
         } else {
             if let Some(re) = &tag.regexp
@@ -1671,11 +1681,13 @@ impl Matcher<'_> {
                 m = tsh;
             }
             if m != 0 {
-                if !self.capture_groups(gc, tag, &ts) {
-                    self.scratch.index_regexp_yes.insert(ih);
+                if !self.capture_groups(gc, tag, &ts)
+                    && let Some(k) = ih
+                {
+                    self.scratch.index_regexp_yes.insert(k);
                 }
-            } else {
-                self.scratch.index_regexp_no.insert(ih);
+            } else if let Some(k) = ih {
+                self.scratch.index_regexp_no.insert(k);
             }
         }
         m

@@ -168,3 +168,32 @@ pub const CG3_HASH_SEED: u32 = 705577479;
 pub const fn make_64(hi: u32, low: u32) -> u64 {
     ((hi as u64) << 32) | (low as u64)
 }
+
+// [spec:cg3:def:grammar-applicator-match-set.memo-key]
+/// The key the regexp and icase memo sets store for the pair `(hi, lo)`, or
+/// `None` when the pair must not be memoised.
+///
+/// [`make_64`] alone would do as an identity, but `FlatUnorderedSet` probes
+/// from the key's low bits only, which for a packed pair are `lo` alone: every
+/// pattern tried against one input tag would share a probe chain, and a lookup
+/// would cost time in proportion to the number of patterns. MurmurHash3's
+/// finaliser mixes every input bit into every output bit and is a bijection,
+/// so distinct pairs still get distinct keys and the memo stays exact.
+///
+/// The two values the set reserves as sentinels are refused rather than
+/// remapped: remapping would take a value some other pair already owns.
+#[inline]
+pub const fn memo_key(hi: u32, lo: u32) -> Option<u64> {
+    let mut x = make_64(hi, lo);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+    x ^= x >> 33;
+    use crate::flat_unordered_set::Sentinel;
+    if x == <u64 as Sentinel>::EMPTY || x == <u64 as Sentinel>::DEL {
+        None
+    } else {
+        Some(x)
+    }
+}

@@ -15,6 +15,10 @@ categories = ["text-processing"]
 # historically-unsafe construct (address-keyed unification identity) was
 # re-keyed off values. Enforced here so every target inherits the forbid.
 unsafe_code = "forbid"
+# A test whose producer computes a value nobody reads passes while checking
+# nothing; denying these makes that a build error.
+dead_code = "deny"
+unused_variables = "deny"
 
 [lib]
 name = "cg3"
