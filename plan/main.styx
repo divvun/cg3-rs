@@ -4864,6 +4864,12 @@ children (
                     }
                 )
             }
+
+            {
+                id runtime-perf.rule-cohort-index
+                title "Skip rule/cohort pairs already tried since the window last changed, as vislcg3's index_ruleCohort_no does, with exact keys and its clears in the scheduling loop: the port re-tries 41-49% of evaluations on the disambiguators"
+                deps (runtime-perf.parity-check)
+            }
         )
         log (
             {
@@ -4893,6 +4899,60 @@ children (
                 author "brendan@necessary.nu"
                 kind @status
                 text "Doing → Done (nplan complete)"
+            }
+        )
+    }
+
+    {
+        id runtime-memory
+        title "Bring the port's peak memory toward vislcg3's: applying lang-sme's grammars it holds about twice as much (47 against 24 MB, 88 against 36 MB, 97 against 42 MB on 3,000 cohorts)"
+        kind @perf
+        children (
+            {
+                id runtime-memory.where
+                title "Where does the port's peak memory go, against vislcg3's? Measure the loaded grammar and the run separately on the lang-sme grammars, find the largest holders, and propose the fixes as nodes"
+                kind @docs
+                sealed true
+                log (
+                    {
+                        at 2026-12-16T15:07:06.719316Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-16T15:10:59.649545Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Findings, 2026-12-16, main 56ac0f3, macOS arm64, grammars compiled by vislcg3's cg-comp.\n\nPeak RSS with no input, one cohort, 500 and 3,000 cohorts of the suhttat-korp corpus, vislcg3 / port in MB: disambiguator 14.7 15.5 20.5 23.7 / 38.3 39.2 43.3 47.2; grc-disambiguator 22.3 22.9 30.8 36.5 / 73.4 74.5 79.3 88.1; grammarchecker 21.5 21.7 32.0 40.7 / 75.8 76.6 87.9 97.6. The run itself grows both by about the same (9 to 22 MB over 3,000 cohorts); the gap is the loaded grammar.\n\nvmmap after load on grc-disambiguator: vislcg3's malloc zone holds 16.8 MB in 120k blocks, the port's 66.0 MB in 83k blocks. Code pages are similar (__TEXT resident 9.4 MB against 8.1 MB, vislcg3's including ICU).\n\nmalloc_history (MallocStackLogging) on the live heap after load, grouped by allocating site, in MB, disambiguator / grc-disambiguator / grammarchecker: total 33.3 / 67.7 / 69.3. Of that: Grammar::index_tag_to_set's sets_by_tag bitsets 21.3 / 40.7 / 38.9; compiled tag regexes (fancy-regex over regex-automata's meta engine) 3.8 / 15.5 / 19.5; growth slack in the .cg3b reader's arenas (read_tags, read_sets, read_rules, read_contexts growing by doubling) 5.4 / 6.3 / 5.6; everything else 2.7 / 5.2 / 5.3.\n\nThe bitsets are the cause: types.rs has DynBitset = Vec<bool>, one byte per set, standing in for C++'s boost::dynamic_bitset, one bit per set (its doc already calls a packed bitset the intended form). sets_by_tag holds one per indexed tag, sized to the number of sets: 8,333 tags x 4,937 sets on grc-disambiguator. Packed, they shrink eightfold: about 19 / 36 / 34 MB less at load, which would put the disambiguator near vislcg3's footprint. The same type is each cohort's possible_sets, which index_single_window ORs together from sets_by_tag per tag; that loop is 4-5% of the disambiguator's run time, so the change should also cut time.\n\nProposed fixes, as nodes under runtime-memory: packed-bitset (DynBitset as a packed bitset), regex-footprint (measure regex-automata's builder limits, such as its DFA size limits, against match speed on the three grammars, and take a setting only if it costs no time that matters), reader-reserve (size the .cg3b reader's arenas from the counts the file states before it reads the records)."
+                    }
+
+                    {
+                        at 2026-12-16T18:01:08.883949Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id runtime-memory.packed-bitset
+                title "Make DynBitset a packed bitset, one bit per set as boost::dynamic_bitset is, not a Vec<bool>: sets_by_tag's one-byte-per-set vectors are 21-41 MB of each lang-sme grammar's load, and each cohort's possible_sets ORs them byte by byte"
+                deps (runtime-memory.where)
+            }
+
+            {
+                id runtime-memory.regex-footprint
+                title "Shrink compiled tag regexes, 3.8-19.5 MB on the lang-sme grammars: measure regex-automata's builder limits against match speed, and take a setting only if it costs no time that matters"
+                deps (runtime-memory.where)
+            }
+
+            {
+                id runtime-memory.reader-reserve
+                title "Size the .cg3b reader's tag, set, rule and context arenas from the counts the file states before its records, instead of growing them by doubling: the slack is 5.4-6.3 MB per lang-sme grammar"
+                deps (runtime-memory.where)
             }
         )
     }
