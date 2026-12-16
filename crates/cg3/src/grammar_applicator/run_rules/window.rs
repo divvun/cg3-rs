@@ -651,21 +651,6 @@ impl crate::grammar_applicator::Engine<'_> {
         &mut self,
         current: SwId,
     ) -> Result<u32, crate::error::RunError> {
-        // Hygiene for the scratch-resident matched-flag sets: drop entries whose
-        // reading ids no longer resolve (freed slots). Reads only ever use live
-        // ids — the generational `ReadingId` makes a freed id's leftover entry
-        // unreachable — so this changes nothing observable; it just keeps the
-        // sets bounded by the live readings.
-        {
-            let readings = &self.doc.store.readings;
-            self.scratch
-                .matched_target
-                .retain(|id| readings.try_get(id.0).is_some());
-            self.scratch
-                .matched_tests
-                .retain(|id| readings.try_get(id.0).is_some());
-        }
-
         if !self.grammar.before_sections.is_empty() && !self.cfg.no_before_sections {
             let rules = self.cfg.runsections.get(&-1).cloned().unwrap_or_default();
             let rv = self.run_rules_on_single_window(current, &rules)?;

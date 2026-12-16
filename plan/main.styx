@@ -4780,6 +4780,22 @@ children (
                 id runtime-perf.rule-scratch-flat
                 title "Hold the per-cohort rule scratch (unification and capture indexes, readings_plain, the matched-reading sets) in flat containers that keep their capacity: the BTreeMaps and SipHash sets allocate and free nodes for every cohort every rule visits"
                 deps (runtime-perf.bench)
+                sealed true
+                log (
+                    {
+                        at 2026-12-16T14:24:07.931039Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-16T14:27:39.348735Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {

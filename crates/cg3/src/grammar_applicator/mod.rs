@@ -30,7 +30,7 @@
 //! stay raw pointers, matching the C++ 1:1 (as [`crate::scoped_stack`] already
 //! does).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use crate::arena::{CohortId, CtxId, GenArena, ReadingId, RuleId, SetId, SwId, TagId};
 use crate::cohort_iterator::{
@@ -45,12 +45,14 @@ use crate::scoped_stack::ScopedStack;
 use crate::sorted_vector::{SortedVector, Uint32SortedVector};
 use crate::tag::TagList;
 use crate::types::{TagHash, Uint32Vector};
+pub use reading_flags::ReadingFlags;
 
 pub mod context;
 pub mod core;
 mod depth;
 pub mod external;
 pub mod match_set;
+mod reading_flags;
 pub mod reflow;
 pub mod run_contextual_test;
 pub mod run_grammar;
@@ -228,7 +230,7 @@ pub type Externals = BTreeMap<u32, Process>;
 
 // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.readings-plain-t]
 /// C++ `typedef bc::flat_map<uint32_t, Reading*> readings_plain_t`.
-pub type ReadingsPlain = BTreeMap<u32, ReadingId>;
+pub type ReadingsPlain = crate::flat_map::FlatMap<u32, ReadingId>;
 
 // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.st-retvals]
 // C++ `enum ST_RETVALS { … }` — bit flags OR-ed into the `uint8_t& rvs`
@@ -580,7 +582,7 @@ pub struct RuleScratch {
     /// `bc::flat_map<uint32_t, uint8_t> regexgrps_z`, as one map: both are keyed
     /// by reading number and always written together. Each value is an index
     /// into `regexgrps_store` and the number of groups captured there.
-    pub regexgrps_cz: BTreeMap<u32, (usize, u8)>,
+    pub regexgrps_cz: crate::flat_map::FlatMap<u32, (usize, u8)>,
     pub same_basic: u32,
     pub rule_target: Option<CohortId>,
     pub merge_with: Option<CohortId>,
@@ -610,18 +612,17 @@ pub struct RuleScratch {
     /// A fresh `Reading` in C++ always starts with false flags; that holds here
     /// because `ReadingId`s are GENERATIONAL — a recycled arena slot's next
     /// occupant carries a different id, so it cannot inherit a freed reading's
-    /// leftover membership. Leftover entries for freed ids are pruned once per
-    /// window (see `run_grammar_on_single_window`) to keep the sets bounded.
-    pub matched_target: HashSet<ReadingId>,
-    pub matched_tests: HashSet<ReadingId>,
+    /// leftover membership (see [`ReadingFlags`]).
+    pub matched_target: ReadingFlags,
+    pub matched_tests: ReadingFlags,
 
     /// C++ `bc::flat_map<uint32_t, unif_tags_t*> unif_tags_rs` — values are
     /// indices into `unif_tags_store`.
-    pub unif_tags_rs: BTreeMap<u32, usize>,
+    pub unif_tags_rs: crate::flat_map::FlatMap<u32, usize>,
     pub unif_tags_store: Vec<UnifTags>,
     /// C++ `bc::flat_map<uint32_t, unif_sets_t*> unif_sets_rs` — values are
     /// indices into `unif_sets_store`.
-    pub unif_sets_rs: BTreeMap<u32, usize>,
+    pub unif_sets_rs: crate::flat_map::FlatMap<u32, usize>,
     pub unif_sets_store: Vec<UnifSets>,
     pub unif_last_wordform: TagHash,
     pub unif_last_baseform: TagHash,
