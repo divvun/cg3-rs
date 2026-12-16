@@ -40,6 +40,16 @@ impl<T> Arena<T> {
         }
     }
 
+    /// Make room for `count` more allocations without growing again: those the
+    /// free-list cannot take get fresh slots, reserved exactly. A loader that
+    /// knows how many objects follow calls this first, so the arena is not
+    /// left with the up-to-doubled capacity that growing one push at a time
+    /// leaves behind.
+    pub fn reserve_exact(&mut self, count: usize) {
+        let fresh = count.saturating_sub(self.free.len());
+        self.slots.reserve_exact(fresh);
+    }
+
     /// Allocate `value`, reusing a freed slot if one exists (LIFO, like the
     /// pools). Returns its index.
     pub fn alloc(&mut self, value: T) -> u32 {
@@ -306,3 +316,37 @@ typed_id!(
     /// Index into the runtime single-window arena (C++ `SingleWindow*`).
     SwId
 );
+
+#[cfg(test)]
+mod tests {
+    use super::Arena;
+
+    #[test]
+    fn reserved_allocations_never_reallocate() {
+        let mut arena: Arena<u32> = Arena::new();
+        arena.reserve_exact(10);
+        let reserved = arena.slots.capacity();
+        for i in 0..10 {
+            arena.alloc(i);
+        }
+        assert_eq!(arena.slots.capacity(), reserved);
+    }
+
+    #[test]
+    fn reserving_counts_the_free_list() {
+        let mut arena: Arena<u32> = Arena::new();
+        for i in 0..4 {
+            arena.alloc(i);
+        }
+        arena.free_slot(1);
+        arena.free_slot(2);
+        arena.reserve_exact(5);
+        let reserved = arena.slots.capacity();
+        assert!(reserved >= 4 + 3);
+        for i in 0..5 {
+            arena.alloc(i);
+        }
+        assert_eq!(arena.slots.capacity(), reserved);
+        assert_eq!(arena.slots.len(), 7);
+    }
+}

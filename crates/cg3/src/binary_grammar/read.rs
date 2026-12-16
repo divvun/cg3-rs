@@ -481,6 +481,7 @@ impl BinaryGrammar<Numbered> {
         load.tag_at = vec![UNCLAIMED; num as usize];
         // single_tags_list.resize(num): pre-allocate `num` slots so a tag can be
         // placed at its `number` (== arena slot).
+        self.grammar.single_tags_list.reserve_exact(num as usize);
         for _ in 0..num {
             self.grammar.single_tags_list.alloc(Tag::default());
         }
@@ -579,6 +580,7 @@ impl BinaryGrammar<Numbered> {
         load.set_at = vec![UNCLAIMED; num as usize];
         // sets_list.resize(num_sets): pre-allocate `num_sets` slots (each
         // registered in sets_all, like the loop's allocateSet()).
+        self.grammar.sets_list.reserve_exact(num as usize);
         for _ in 0..num {
             self.grammar.allocate_set();
         }
@@ -653,6 +655,8 @@ impl BinaryGrammar<Numbered> {
             "contextual test count",
             MIN_CONTEXT_RECORD,
         )?;
+        // Each record holds at least one test; its linked tests add more.
+        self.grammar.contexts_arena.reserve_exact(num as usize);
         for _ in 0..num {
             let at = cur.offset();
             let t = self.read_contextual_test(cur, load.num_sets)?;
@@ -736,6 +740,7 @@ impl BinaryGrammar<Numbered> {
         }
         load.rule_at = vec![UNCLAIMED; num as usize];
         // rule_by_number.resize(num_rules): pre-allocate `num_rules` slots.
+        self.grammar.rule_by_number.reserve_exact(num as usize);
         for _ in 0..num {
             self.grammar.rule_by_number.alloc(Rule::default());
         }

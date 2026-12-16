@@ -4934,6 +4934,14 @@ children (
                         kind @status
                         text "Doing → Done (nplan complete)"
                     }
+
+                    {
+                        at 2026-12-16T18:11:44.789129Z
+                        author "brendan@necessary.nu"
+                        kind @errata
+                        text "The 5.4-6.3 MB this node attributed to growth slack in the .cg3b reader's arenas was allocated address space, as malloc_history counts it, not resident memory: a vector's capacity beyond its length is mostly never touched. Reserving the arenas exactly (runtime-memory.reader-reserve) changed peak RSS on 3,000 cohorts by 0.9 MB on the disambiguator and not measurably on the other two. The bitset and regex figures were checked the same way: packing the bitsets cut peak RSS by 20-37 MB, as predicted."
+                        after_done true
+                    }
                 )
             }
 
@@ -4969,6 +4977,22 @@ children (
                 id runtime-memory.reader-reserve
                 title "Size the .cg3b reader's tag, set, rule and context arenas from the counts the file states before its records, instead of growing them by doubling: the slack is 5.4-6.3 MB per lang-sme grammar"
                 deps (runtime-memory.where)
+                sealed true
+                log (
+                    {
+                        at 2026-12-16T18:08:55.28867Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-16T18:13:11.061107Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
         )
     }
