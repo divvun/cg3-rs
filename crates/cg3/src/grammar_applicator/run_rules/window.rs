@@ -42,7 +42,7 @@ impl crate::grammar_applicator::Engine<'_> {
         &mut self,
         tag: TagId,
     ) -> Result<TagId, crate::error::RunError> {
-        let t = self.grammar.single_tags_list.get(tag.0).clone();
+        let t = self.grammar.single_tags_list.view(self.core, tag.0);
         self.generate_varstring_tag(tag, &t)
     }
 
@@ -436,7 +436,7 @@ impl crate::grammar_applicator::Matcher<'_> {
         {
             // `rword` (a Tag in the grammar arena) is cloned out so the
             // `&mut self` matcher calls do not alias the grammar borrow.
-            let rword_tag = self.grammar.single_tags_list.get(rw.0).clone();
+            let rword_tag = self.grammar.single_tags_list.view(self.core, rw.0);
             let rword_type = self.grammar.tag_type(rw);
             let chash = cword
                 .map(|c| self.grammar.single_tags_list.get(c.0).hash)

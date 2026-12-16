@@ -45,8 +45,9 @@ pub struct TagStore {
     core: Arc<GrammarCore>,
     /// The tags THIS RUN interned, in id order from the core's length up. A
     /// plain `Vec`, not an [`Arena`](crate::arena::Arena): a run never frees a
-    /// tag it interned.
-    run: Vec<Tag>,
+    /// tag it interned. Each behind an `Arc` so a [`TagView`] can hold one
+    /// while the run goes on interning.
+    run: Vec<Arc<Tag>>,
 }
 
 impl TagStore {
@@ -87,7 +88,26 @@ impl TagStore {
         if i < core_len {
             self.core.single_tags_list.try_get(i)
         } else {
-            self.run.get((i - core_len) as usize)
+            self.run.get((i - core_len) as usize).map(|t| &**t)
+        }
+    }
+
+    /// The tag `i` names, readable for as long as `core` is borrowed rather
+    /// than for as long as this store is.
+    ///
+    /// The matcher holds the grammar `&mut`, because a test can intern a tag,
+    /// and so cannot keep a `&Tag` from [`get`](Self::get) across the call that
+    /// tests it. `core` is the core this store spans, borrowed separately by
+    /// whoever owns the run: a core tag comes back borrowed from it, and a tag
+    /// the run interned comes back as a second handle on its `Arc`. Neither
+    /// copies the tag.
+    pub fn view<'a>(&self, core: &'a GrammarCore, i: u32) -> TagView<'a> {
+        debug_assert!(std::ptr::eq(core, &*self.core), "a view of another core");
+        let core_len = self.core_len();
+        if i < core_len {
+            TagView::Core(core.single_tags_list.get(i))
+        } else {
+            TagView::Run(Arc::clone(&self.run[(i - core_len) as usize]))
         }
     }
 
@@ -96,8 +116,26 @@ impl TagStore {
     fn intern(&mut self, mut tag: Tag) -> TagId {
         let idx = self.capacity();
         tag.number = idx;
-        self.run.push(tag);
+        self.run.push(Arc::new(tag));
         TagId(idx)
+    }
+}
+
+/// A tag read without borrowing the [`TagStore`] it came from; see
+/// [`TagStore::view`].
+pub enum TagView<'a> {
+    Core(&'a Tag),
+    Run(Arc<Tag>),
+}
+
+impl Deref for TagView<'_> {
+    type Target = Tag;
+    #[inline]
+    fn deref(&self) -> &Tag {
+        match self {
+            TagView::Core(tag) => tag,
+            TagView::Run(tag) => tag,
+        }
     }
 }
 

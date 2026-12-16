@@ -785,7 +785,7 @@ impl Engine<'_> {
         rehash: bool,
     ) -> Result<TagHash, crate::error::RunError> {
         if self.grammar.tag_type(tag).intersects(T_VARSTRING) {
-            let tval = self.grammar.single_tags_list[tag.0].clone();
+            let tval = self.grammar.single_tags_list.view(self.core, tag.0);
             tag = self.generate_varstring_tag(tag, &tval)?;
         }
 

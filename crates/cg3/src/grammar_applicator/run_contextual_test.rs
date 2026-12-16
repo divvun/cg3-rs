@@ -1725,7 +1725,7 @@ impl Matcher<'_> {
             if !ttype.intersects(T_VARSTRING) {
                 break;
             }
-            let tclone = self.grammar.single_tags_list[rtag_id.0].clone();
+            let tclone = self.grammar.single_tags_list.view(self.core, rtag_id.0);
             rtag_id = self.generate_varstring_tag(rtag_id, &tclone)?;
         }
         let rtag_hash = self.grammar.single_tags_list[rtag_id.0].hash;
@@ -1758,7 +1758,7 @@ impl Matcher<'_> {
                     .map(|re| re.captures_len() as i32 - 1)
                     .unwrap_or(0)
             };
-            let rtag = self.grammar.single_tags_list[rtag_id.0].clone();
+            let rtag = self.grammar.single_tags_list.view(self.core, rtag_id.0);
             for (name, targets) in &relations {
                 for &citer in targets {
                     if let Some(&c) = self.registry.cohort_map.get(&GlobalNumber(citer))

@@ -40,7 +40,7 @@ impl crate::grammar_applicator::Engine<'_> {
         let ttype = self.grammar.tag_type(tag);
         let thash = self.grammar.single_tags_list.get(tag.0).hash;
         let scan = |e: &mut Self, icase: bool| {
-            let tagv = e.grammar.single_tags_list.get(tag.0).clone();
+            let tagv = e.grammar.single_tags_list.view(e.core, tag.0);
             let vars: Vec<(u32, u32)> = e.variables_entries();
             vars.into_iter().map(|(k, _)| k).find(|&k| {
                 if icase {
@@ -931,7 +931,7 @@ impl crate::grammar_applicator::Engine<'_> {
             if present {
                 out.push(tt);
             } else if ttype.intersects(T_SPECIAL) {
-                let tagv = self.grammar.single_tags_list.get(tt.0).clone();
+                let tagv = self.grammar.single_tags_list.view(self.core, tt.0);
                 let stag = self.does_tag_match_reading(reading, tt, &tagv, false, true)?;
                 if stag != 0 {
                     out.push(self.tag_by_hash(TagHash(stag)));
@@ -1570,7 +1570,7 @@ impl crate::grammar_applicator::Engine<'_> {
             if present {
                 out.push(tt);
             } else if ttype.intersects(T_SPECIAL) {
-                let tagv = self.grammar.single_tags_list.get(tt.0).clone();
+                let tagv = self.grammar.single_tags_list.view(self.core, tt.0);
                 let stag = self.does_tag_match_reading(reading, tt, &tagv, false, true)?;
                 if stag != 0 {
                     out.push(self.tag_by_hash(TagHash(stag)));

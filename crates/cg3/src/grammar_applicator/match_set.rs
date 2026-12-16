@@ -428,7 +428,7 @@ impl Matcher<'_> {
         } else if ttype.intersects(T_VARSTRING) {
             // (3) varstring: generate the concrete tag, recurse
             let nt = self.expand_matched_varstring(tag_id, tag)?;
-            let nt_tag = self.grammar.single_tags_list[nt.0].clone();
+            let nt_tag = self.grammar.single_tags_list.view(self.core, nt.0);
             m = self.does_tag_match_reading(reading, nt, &nt_tag, unif_mode, bypass_index)?;
         } else if ttype.intersects(T_META) {
             // (4) META regex against the cohort's parenthetical text
@@ -533,7 +533,7 @@ impl Matcher<'_> {
                 }
             };
             if let Some((key_tid, key_type)) = key_info {
-                let key_tag = self.grammar.single_tags_list[key_tid.0].clone();
+                let key_tag = self.grammar.single_tags_list.view(self.core, key_tid.0);
                 let found_value: Option<u32> = if key_type.intersects(T_REGEXP) {
                     let mut fv = None;
                     for &(k, v) in &var_entries {
@@ -700,7 +700,7 @@ impl Matcher<'_> {
             .collect();
         let mut m = 0;
         for tid in nums {
-            let itag = self.grammar.single_tags_list[tid.0].clone();
+            let itag = self.grammar.single_tags_list.view(self.core, tid.0);
             let rv = test_tag_numerical(
                 self.cohorts,
                 self.readings,
@@ -810,7 +810,7 @@ impl Matcher<'_> {
             return false;
         }
         let comp_tid = it.get().1;
-        let comp_tag = self.grammar.single_tags_list[comp_tid.0].clone();
+        let comp_tag = self.grammar.single_tags_list.view(self.core, comp_tid.0);
         let comp_type = self.grammar.tag_type(comp_tid);
         if comp_type.intersects(T_REGEXP) {
             self.does_tag_match_regexp(itval, &comp_tag, bypass_index) != 0
@@ -934,7 +934,7 @@ impl Matcher<'_> {
         path: &mut Vec<TagId>,
         tid: TagId,
     ) -> Result<TrieEntry, crate::error::RunError> {
-        let tagv = self.grammar.single_tags_list[tid.0].clone();
+        let tagv = self.grammar.single_tags_list.view(self.core, tid.0);
         let matched = self.does_tag_match_reading(reading, tid, &tagv, step.unif_mode, false)? != 0;
         if !matched || self.grammar.tag_type(tid).intersects(T_FAILFAST) {
             return Ok(TrieEntry::Skip);
@@ -1022,7 +1022,7 @@ impl Matcher<'_> {
             }
         };
         for tid in ff {
-            let tagv = self.grammar.single_tags_list[tid.0].clone();
+            let tagv = self.grammar.single_tags_list.view(self.core, tid.0);
             if self.does_tag_match_reading(reading, tid, &tagv, unif_mode, false)? != 0 {
                 return Ok(false);
             }
@@ -1589,20 +1589,18 @@ impl Matcher<'_> {
             m = test;
         } else {
             // itag = *(grammar->single_tags.find(test)->second)
-            let (itag_hash, itag_text) = {
-                let it = self.grammar.single_tags().find(test);
-                let tid = it.get().1;
-                let t = &self.grammar.single_tags_list[tid.0];
-                (t.hash.get(), t.tag.clone())
+            let itag = {
+                let tid = self.grammar.single_tags().find(test).get().1;
+                self.grammar.single_tags_list.view(self.core, tid.0)
             };
             // The C++ unanchored find == unanchored `is_match`.
             if let Some(re) = &tag.regexp
-                && re.is_match(&itag_text)
+                && re.is_match(&itag.tag)
             {
-                m = itag_hash;
+                m = itag.hash.get();
             }
             if m != 0 {
-                if !self.capture_groups(gc, tag, &itag_text)
+                if !self.capture_groups(gc, tag, &itag.tag)
                     && let Some(k) = ih
                 {
                     self.scratch.index_regexp_yes.insert(k);
@@ -1628,14 +1626,10 @@ impl Matcher<'_> {
         } else if !bypass_index && ih.is_some_and(|k| self.scratch.index_icase_yes.contains(k)) {
             m = test;
         } else {
-            let (itag_hash, itag_text) = {
-                let it = self.grammar.single_tags().find(test);
-                let tid = it.get().1;
-                let t = &self.grammar.single_tags_list[tid.0];
-                (t.hash.get(), t.tag.clone())
-            };
-            if eq_ignore_case(&tag.tag, &itag_text) {
-                m = itag_hash;
+            let tid = self.grammar.single_tags().find(test).get().1;
+            let itag = &self.grammar.single_tags_list[tid.0];
+            if eq_ignore_case(&tag.tag, &itag.tag) {
+                m = itag.hash.get();
             }
             if let Some(k) = ih {
                 if m != 0 {
@@ -1741,7 +1735,7 @@ impl Matcher<'_> {
     ) {
         let tags_list: Vec<u32> = self.readings.get(reading.0).tags_list.clone();
         for &tid in the_tags {
-            let tag = self.grammar.single_tags_list[tid.0].clone();
+            let tag = self.grammar.single_tags_list.view(self.core, tid.0);
             let ttype = self.grammar.tag_type(tid);
             for &tt in &tags_list {
                 let mut m: u32 = 0;
@@ -1784,7 +1778,7 @@ impl Matcher<'_> {
                         }
                     }
                 } else if (ttype.intersects(T_NUMERICAL)) && (itype.intersects(T_NUMERICAL)) {
-                    let itag = self.grammar.single_tags_list[itag_id.0].clone();
+                    let itag = self.grammar.single_tags_list.view(self.core, itag_id.0);
                     let rv = test_tag_numerical(
                         self.cohorts,
                         self.readings,

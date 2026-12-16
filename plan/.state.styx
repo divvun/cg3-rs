@@ -420,6 +420,7 @@ assertions (
     {id runtime-perf.bench, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:00:47.086097Z}
     {id runtime-perf.regex-shared-cache, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:23:44.134935Z}
     {id runtime-perf.rule-scratch-flat, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:27:39.348735Z}
+    {id runtime-perf.tag-borrow, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:35:46.503134Z}
 )
 
 impl_evidence (

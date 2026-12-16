@@ -4760,6 +4760,22 @@ children (
                 id runtime-perf.tag-borrow
                 title "Read tags in place on the matching path instead of cloning each one out of the arena before a test: every clone copies the tag's strings and vectors to answer a question about four bytes of it"
                 deps (runtime-perf.bench)
+                sealed true
+                log (
+                    {
+                        at 2026-12-16T14:30:40.529101Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-16T14:35:46.503134Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {

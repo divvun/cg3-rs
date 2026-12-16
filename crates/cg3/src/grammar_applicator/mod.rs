@@ -837,6 +837,12 @@ pub struct GrammarApplicator {
 
     /// C++ `const Grammar* grammar` — the applicator OWNS the loaded grammar.
     pub grammar: crate::grammar::Grammar,
+
+    /// Another handle on `grammar`'s core, so [`engine`](Self::engine) can lend
+    /// the core and the grammar out at once. `grammar` is public and some
+    /// tools replace it whole, so `engine` checks this still names the same
+    /// core before every lend.
+    core: std::sync::Arc<crate::grammar::GrammarCore>,
 }
 
 impl GrammarApplicator {
@@ -846,6 +852,8 @@ impl GrammarApplicator {
     /// the begin/end/subst tags); that semantic lands in the impl pass.
     pub fn new(grammar: crate::grammar::Grammar) -> Self {
         GrammarApplicator {
+            core: grammar.shared_core(),
+
             cfg: EngineConfig::new(),
 
             doc: Document::new(),
@@ -887,11 +895,15 @@ impl GrammarApplicator {
     /// clusters onto this view leaves-first along the call graph; unpeeled
     /// `&mut self` methods split at the call site (`self.engine().foo(...)`).
     pub fn engine(&mut self) -> Engine<'_> {
+        if !std::ptr::eq(&*self.core, self.grammar.core()) {
+            self.core = self.grammar.shared_core();
+        }
         Engine {
             cfg: &self.cfg,
             doc: &mut self.doc,
             scratch: &mut self.scratch,
             diag: &mut self.diag,
+            core: &self.core,
             grammar: &mut self.grammar,
         }
     }
@@ -916,6 +928,10 @@ pub struct Engine<'a> {
     /// `generate_varstring_tag`. Held `&mut` so that single write path can
     /// intern into the tag arenas; every other peeled method only reads it.
     pub grammar: &'a mut crate::grammar::Grammar,
+    /// `grammar`'s core, borrowed apart from it: what a tag read through
+    /// [`TagStore::view`](crate::grammar::TagStore::view) is borrowed from, so
+    /// it can outlive the next `&mut self` call.
+    pub core: &'a crate::grammar::GrammarCore,
 }
 
 /// Split-borrow sub-view of [`Engine`] for the predicate/test tree — the
@@ -975,6 +991,8 @@ pub struct Matcher<'a> {
     /// override travels in a [`TestRef`](crate::contextual_test::TestRef)
     /// instead of being written into the shared test.
     pub grammar: &'a mut crate::grammar::Grammar,
+    /// [`Engine::core`], for the same reason.
+    pub core: &'a crate::grammar::GrammarCore,
 }
 
 impl Engine<'_> {
@@ -1006,6 +1024,7 @@ impl Engine<'_> {
             num_lines,
             scratch: self.scratch,
             grammar: self.grammar,
+            core: self.core,
         }
     }
 }

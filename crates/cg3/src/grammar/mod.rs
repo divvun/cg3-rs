@@ -477,7 +477,7 @@ impl<P: Phase> Default for GrammarCore<P> {
 mod overlay;
 mod tag_space;
 
-pub use overlay::{Grammar, TagHashRef, TagIndex, TagStore};
+pub use overlay::{Grammar, TagHashRef, TagIndex, TagStore, TagView};
 pub use tag_space::TagSpace;
 
 impl<P: Phase> GrammarCore<P> {

@@ -162,7 +162,7 @@ impl Matcher<'_> {
             if !expands_when_matched(self.grammar.tag_type(expanded)) {
                 return Ok(expanded);
             }
-            let again = self.grammar.single_tags_list[expanded.0].clone();
+            let again = self.grammar.single_tags_list.view(self.core, expanded.0);
             expanded = self.generate_varstring_tag(expanded, &again)?;
         }
         if !expands_when_matched(self.grammar.tag_type(expanded)) {

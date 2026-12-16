@@ -380,8 +380,9 @@ fn two_pipelines_share_one_grammar_core() {
     let mut b = GrammarApplicator::from_core(Arc::clone(&core)).expect("pipeline b");
     assert_eq!(
         Arc::strong_count(&core),
-        3,
-        "two pipelines plus this handle — three handles on ONE core"
+        5,
+        "this handle plus two per pipeline (its grammar's, and the one its \
+         engine lends the matcher) — all on ONE core"
     );
     assert!(
         std::ptr::eq(a.grammar.core(), &*core) && std::ptr::eq(b.grammar.core(), &*core),
@@ -427,9 +428,54 @@ fn two_pipelines_share_one_grammar_core() {
     }
     assert_eq!(
         Arc::strong_count(&core),
-        3,
-        "still one core after both runs"
+        5,
+        "still one core after both runs, with the same handles on it"
     );
+}
+
+/// An applicator whose grammar is replaced whole runs the new one.
+///
+/// The applicator keeps its own handle on the grammar's core so its engine can
+/// lend the matcher tags without borrowing the grammar, and some tools assign
+/// `grammar` directly. The composite sets give each grammar a nested trie level,
+/// which the matcher reads through that handle; a handle left on the old core
+/// fails `TagStore::view`'s check in a test build, and would read the old
+/// grammar's tags in a release one.
+#[test]
+fn the_matcher_reads_a_replaced_grammar() {
+    use cg3::grammar::{Grammar, GrammarCore};
+    use cg3::grammar_applicator::GrammarApplicator;
+    use cg3::textual_parser::TextualParser;
+    use std::sync::Arc;
+
+    const NOUNS: &[u8] = b"DELIMITERS = \"<$.>\" ;\nLIST N = (n sg) ;\nSECTION\nSELECT N ;\n";
+    const VERBS: &[u8] = b"DELIMITERS = \"<$.>\" ;\nLIST V = (v pres) ;\nSECTION\nSELECT V ;\n";
+    const STREAM: &[u8] = b"\"<w>\"\n\t\"w\" n sg\n\t\"w\" v pres\n\n";
+
+    fn load(src: &[u8]) -> GrammarCore {
+        let mut parser = TextualParser::new(GrammarCore::default(), false);
+        parser
+            .parse_grammar_named(src, "swap.cg3")
+            .expect("grammar parses");
+        parser.grammar.finish().expect("reindex")
+    }
+    fn apply(app: &mut GrammarApplicator) -> String {
+        let mut out: Vec<u8> = Vec::new();
+        app.run_grammar_on_text(&mut std::io::Cursor::new(STREAM.to_vec()), &mut out)
+            .expect("the run completes");
+        String::from_utf8(out).expect("utf-8 output")
+    }
+
+    let mut fresh = GrammarApplicator::from_core(Arc::new(load(VERBS))).expect("verbs");
+    let want = apply(&mut fresh);
+
+    let mut app = GrammarApplicator::from_core(Arc::new(load(NOUNS))).expect("nouns");
+    let nouns = apply(&mut app);
+    assert_ne!(nouns, want, "the two grammars must select differently");
+
+    app.grammar = Grammar::from_core(Arc::new(load(VERBS)));
+    app.set_grammar().expect("applicator setup");
+    assert_eq!(apply(&mut app), want);
 }
 
 /// A grammar someone is applying can be written out while they hold it.
@@ -465,7 +511,11 @@ fn shared_core_writes_while_a_pipeline_holds_it() {
     let first = write();
     assert!(!first.0.is_empty() && !first.1.is_empty());
     assert_eq!(write(), first, "a second write gives the same bytes");
-    assert_eq!(Arc::strong_count(&core), 2, "the pipeline still holds it");
+    assert_eq!(
+        Arc::strong_count(&core),
+        3,
+        "the pipeline still holds it, through its grammar and its engine's lending handle"
+    );
     drop(pipeline);
 }
 
