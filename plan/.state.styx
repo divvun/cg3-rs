@@ -436,6 +436,7 @@ assertions (
     {id runtime-memory.where, kind @complete, author "brendan@necessary.nu", at 2026-12-16T18:01:08.883949Z}
     {id runtime-memory.packed-bitset, kind @complete, author "brendan@necessary.nu", at 2026-12-16T18:08:33.959334Z}
     {id runtime-memory.reader-reserve, kind @complete, author "brendan@necessary.nu", at 2026-12-16T18:13:11.061107Z}
+    {id runtime-memory.regex-footprint, kind @complete, author "brendan@necessary.nu", at 2026-12-16T18:24:55.320051Z}
 )
 
 impl_evidence (

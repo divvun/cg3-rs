@@ -4971,6 +4971,29 @@ children (
                 id runtime-memory.regex-footprint
                 title "Shrink compiled tag regexes, 3.8-19.5 MB on the lang-sme grammars: measure regex-automata's builder limits against match speed, and take a setting only if it costs no time that matters"
                 deps (runtime-memory.where)
+                sealed true
+                log (
+                    {
+                        at 2026-12-16T18:20:27.895843Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-16T18:24:55.13725Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Finding, 2026-12-16 (main 097ea2d): no setting taken. fancy-regex 0.19 passes two size limits to regex-automata's meta engine. delegate_size_limit is the NFA size limit, which makes compilation fail when exceeded, so it cannot trade size for speed. delegate_dfa_size_limit is the meta engine's dfa_size_limit (default 40 KB): a pattern whose full DFA would exceed it uses the lazy DFA instead. At 0 (no full DFA for any pattern), peak RSS on 3,000 cohorts of lang-sme's corpus moved 27.1 to 27.6 MB (disambiguator), 53.3 to 50.9 MB (grc-disambiguator) and 62.1 to 61.4 MB (grammarchecker); instructions +0.5%, +0.25% and -0.1%; output identical. The live heap after load on grc-disambiguator (1,090 regexes, 15.6 MB) is the engine's structure, not its DFAs: forward and reverse NFAs 4.8 MB, the per-regex strategy core 4.3 MB, meta builder state 1.7 MB, full DFAs 1.6 MB (182 patterns have one), per-regex cache pools 1.3 MB. A real reduction would need compiling each regex on first use, or an engine with a smaller compiled form; neither is a builder setting."
+                    }
+
+                    {
+                        at 2026-12-16T18:24:55.320051Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {
