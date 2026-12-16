@@ -172,7 +172,7 @@ impl Default for Cohort {
             delayed: ReadingList::new(),
             ignored: ReadingList::new(),
             dep_children: Uint32SortedVector::new(),
-            possible_sets: DynBitset::new(),
+            possible_sets: DynBitset::default(),
             relations: RelationCtn::new(),
             relations_input: RelationCtn::new(),
             line_number: 0,

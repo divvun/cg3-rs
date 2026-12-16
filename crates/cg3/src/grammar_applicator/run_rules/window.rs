@@ -397,11 +397,16 @@ impl crate::grammar_applicator::Engine<'_> {
 
         let cohorts = self.doc.store.single_windows.get(current.0).cohorts.clone();
         for c in cohorts {
-            let psize = self.doc.store.cohorts.get(c.0).possible_sets.len();
-            for psit in 0..psize as u32 {
-                if !self.doc.store.cohorts.get(c.0).possible_sets[psit as usize] {
-                    continue;
-                }
+            let possible: Vec<u32> = self
+                .doc
+                .store
+                .cohorts
+                .get(c.0)
+                .possible_sets
+                .ones()
+                .map(|set| set as u32)
+                .collect();
+            for psit in possible {
                 // grammar->rules_by_set.find(psit)
                 let rules_of_set: Option<Vec<u32>> =
                     self.grammar.rules_by_set.get(&psit).map(iv_to_vec);

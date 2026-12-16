@@ -400,17 +400,25 @@ fn clear_and_size() {
 // [spec:cg3:sem:inlines.cg3.insert-if-exists-fn/test]
 #[test]
 fn insert_if_exists_ors_bits() {
-    let mut cont = vec![true, false, false];
-    let other = vec![false, true, false, true]; // longer -> grows cont
+    use crate::types::DynBitset;
+    fn bits(of: &[bool]) -> DynBitset {
+        let mut b = DynBitset::with_len(of.len());
+        for (i, _) in of.iter().enumerate().filter(|(_, on)| **on) {
+            b.set(i);
+        }
+        b
+    }
+    let mut cont = bits(&[true, false, false]);
+    let other = bits(&[false, true, false, true]); // longer -> grows cont
     insert_if_exists(&mut cont, Some(&other));
-    assert_eq!(cont, vec![true, true, false, true]);
+    assert_eq!(cont, bits(&[true, true, false, true]));
 
     // None / empty source is a no-op.
-    let mut c2 = vec![true];
+    let mut c2 = bits(&[true]);
     insert_if_exists(&mut c2, None);
-    assert_eq!(c2, vec![true]);
-    insert_if_exists(&mut c2, Some(&Vec::new()));
-    assert_eq!(c2, vec![true]);
+    assert_eq!(c2, bits(&[true]));
+    insert_if_exists(&mut c2, Some(&DynBitset::default()));
+    assert_eq!(c2, bits(&[true]));
 }
 
 // g_app_set_opts_ranged: comma-separated numbers and inclusive ranges, plus

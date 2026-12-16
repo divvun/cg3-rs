@@ -1469,11 +1469,10 @@ impl<P: Numbering> GrammarCore<P> {
     /// the bitset to `sets_list.size()` (== `sets_list_order.len()`) if absent.
     pub fn index_tag_to_set(&mut self, t: u32, r: u32) {
         let size = self.sets_list_order.len();
-        let bs: &mut DynBitset = self
-            .sets_by_tag
+        self.sets_by_tag
             .entry(t)
-            .or_insert_with(|| vec![false; size]);
-        bs[r as usize] = true;
+            .or_insert_with(|| DynBitset::with_len(size))
+            .set(r as usize);
     }
 
     // [spec:cg3:def:grammar.cg3.grammar.index-set-to-rule-fn]

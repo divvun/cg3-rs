@@ -431,6 +431,7 @@ assertions (
     {id runtime-perf.parity-check, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:55:22.609024Z}
     {id wasm-bindgen-0-2-130, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:46:42.203424Z}
     {id runtime-memory.where, kind @complete, author "brendan@necessary.nu", at 2026-12-16T18:01:08.883949Z}
+    {id runtime-memory.packed-bitset, kind @complete, author "brendan@necessary.nu", at 2026-12-16T18:08:33.959334Z}
 )
 
 impl_evidence (

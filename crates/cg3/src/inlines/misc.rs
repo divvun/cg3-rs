@@ -90,19 +90,14 @@ pub fn is_cg3bsf<S: AsRef<[u8]>>(s: S) -> bool {
 
 // [spec:cg3:def:inlines.cg3.insert-if-exists-fn]
 // [spec:cg3:sem:inlines.cg3.insert-if-exists-fn]
-// boost::dynamic_bitset -> Vec<bool> stand-in (bit i == vec[i]); no bitset type
-// nor boost/external crate exists in Wave 2. Grows `cont` (zero-fill) then ORs.
-pub fn insert_if_exists(cont: &mut Vec<bool>, other: Option<&Vec<bool>>) {
+pub fn insert_if_exists(
+    cont: &mut crate::types::DynBitset,
+    other: Option<&crate::types::DynBitset>,
+) {
     if let Some(other) = other
         && !other.is_empty()
     {
-        let newlen = cont.len().max(other.len());
-        cont.resize(newlen, false);
-        for (i, &bit) in other.iter().enumerate() {
-            if bit {
-                cont[i] = true;
-            }
-        }
+        cont.union_with(other);
     }
 }
 

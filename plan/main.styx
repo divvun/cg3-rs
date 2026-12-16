@@ -4941,6 +4941,22 @@ children (
                 id runtime-memory.packed-bitset
                 title "Make DynBitset a packed bitset, one bit per set as boost::dynamic_bitset is, not a Vec<bool>: sets_by_tag's one-byte-per-set vectors are 21-41 MB of each lang-sme grammar's load, and each cohort's possible_sets ORs them byte by byte"
                 deps (runtime-memory.where)
+                sealed true
+                log (
+                    {
+                        at 2026-12-16T18:01:55.136679Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-16T18:08:33.959334Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {

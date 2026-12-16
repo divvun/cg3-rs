@@ -67,8 +67,8 @@ struct Indexes {
     has_protect: bool,
     rules_by_set: BTreeMap<u32, Vec<u32>>,
     rules_by_tag: BTreeMap<u32, Vec<u32>>,
-    sets_by_tag: BTreeMap<u32, Vec<bool>>,
-    sets_any: Option<Vec<bool>>,
+    sets_by_tag: BTreeMap<u32, cg3::types::DynBitset>,
+    sets_any: Option<cg3::types::DynBitset>,
     rules_any: Option<Vec<u32>>,
     rule_flags: Vec<String>,
 }

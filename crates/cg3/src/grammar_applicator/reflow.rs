@@ -816,15 +816,12 @@ impl Engine<'_> {
         // possible_sets |= grammar->sets_by_tag[tag->hash]
         if let Some(bits) = self.grammar.sets_by_tag.get(&thash.get()) {
             let parent = self.tagged_cohort(parent, tag)?;
-            let ps = &mut self.doc.store.cohorts.get_mut(parent.0).possible_sets;
-            if ps.len() < bits.len() {
-                ps.resize(bits.len(), false);
-            }
-            for (i, &b) in bits.iter().enumerate() {
-                if b {
-                    ps[i] = true;
-                }
-            }
+            self.doc
+                .store
+                .cohorts
+                .get_mut(parent.0)
+                .possible_sets
+                .union_with(bits);
         }
 
         {
