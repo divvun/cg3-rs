@@ -4840,12 +4840,27 @@ children (
                     runtime-perf.trie-hash-order
                     runtime-perf.rule-scratch-flat
                 )
+                sealed true
                 log (
                     {
                         at 2026-12-16T14:42:56.750837Z
                         author "brendan@necessary.nu"
                         kind @status
                         text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-16T14:55:16.352253Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Findings, 2026-12-16, after runtime-perf's five fixes (main 4cb8bc1), measured with bench/compare.py on the first 3,000 cohorts of lang-sme's suhttat-korp corpus, best of 2, load average about 25. vislcg3 v1.7.0 against cg3-rs, output identical in every run.\n\nWhere the port stands: disambiguator 20.95G / 2.26 s against 35.22G / 2.68 s (1.68x the instructions, 1.2x the wall time); grc-disambiguator 56.0G / 6.60 s against 73.1G / 4.27 s; grammarchecker 261.7G / 61.3 s against 59.1G / 3.63 s. Peak RSS is still about twice vislcg3's: 47 against 24 MB, 88 against 36 MB, 97 against 42 MB. At the start of runtime-perf the wall times were 6.70 s, 22.37 s and 63.4 s.\n\nWhere the remaining time goes (samply, disambiguator): the rule/cohort loop in run_single_rule. Generational arena lookups (GenArena::get, about ten per candidate cohort) are 11.5% of samples, run_single_rule's own code 10.8%, index_single_window 4%, rule_test_order's per-evaluation copy of the test list 1.9%.\n\nWhat re-trying unchanged rule/cohort pairs costs: a prototype of vislcg3's index_ruleCohort_no (scratch worktree, not committed). Exact 64-bit (rule number, cohort global number) keys through memo_key; checked where vislcg3 checks it, after the cheap skips; cleared at each window start (beside rule_hits.clear()), after any rule call that reports a change (rv or readings_changed), and on bailout; not used while running WITH's nested rules. On 500 cohorts it skips 49% of evaluations on the disambiguator, 41% on grc-disambiguator and 4% on grammarchecker. On 3,000 cohorts: disambiguator 35.2G to 27.3G (1.30x vislcg3) and 2.00 s to 1.50 s against vislcg3's 2.08 s; grc-disambiguator 73.2G to 58.6G (1.05x) and 3.82 s to 3.11 s against 6.33 s; grammarchecker 59.2G to 60.5G, the index's own cost where it seldom hits. Output identical on all three, and the whole test suite (512) passes with it on. Without the WITH exclusion T_With and engine_context_accessors_and_unification fail: WITH's sub-rules change the window without the change reaching the scheduling loop, so that clear never runs. The prototype read an environment variable on every evaluation, so it understates the gain.\n\nThis differs from the visited set condemned in drop-rule-cohort-index on both counts that condemned it: keys are exact, so no collision can suppress an evaluation, and it has three clear sites, all in the scheduling loop, rather than eighteen across four files. Restoring an index is the operator's call, given that decision; it is not done here."
+                    }
+
+                    {
+                        at 2026-12-16T14:55:22.609024Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
                     }
                 )
             }

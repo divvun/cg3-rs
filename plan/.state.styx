@@ -423,7 +423,7 @@ assertions (
     {id runtime-perf.rule-scratch-flat, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:27:39.348735Z}
     {id runtime-perf.tag-borrow, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:35:46.503134Z}
     {id runtime-perf.trie-hash-order, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:41:50.404851Z}
-    {id runtime-perf.parity-check, kind @doing, author "brendan@necessary.nu", at 2026-12-16T14:42:56.750837Z}
+    {id runtime-perf.parity-check, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:55:22.609024Z}
     {id wasm-bindgen-0-2-130, kind @complete, author "brendan@necessary.nu", at 2026-12-16T14:46:42.203424Z}
 )
 
