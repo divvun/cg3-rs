@@ -47,7 +47,7 @@ fn cross_grammar_trie() -> (
         target.allocate_tag(other).unwrap();
     }
 
-    let mut trie = TagTrie::new();
+    let mut trie = TagTrie::default();
     assert!(trie_insert(&mut trie, &vec![det, ind], 0));
     assert!(trie_insert(&mut trie, &vec![noun], 0));
     (source, target, trie)

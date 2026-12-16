@@ -72,7 +72,7 @@ use crate::contextual_test::{
     POS_LOOK_DELETED, POS_LOOK_IGNORED, POS_NO_PASS_ORIGIN, POS_NOT,
 };
 use crate::error::{RuleInapplicable, RunError};
-use crate::grammar::Grammar;
+use crate::grammar::{Grammar, GrammarCore};
 use crate::inlines::{NUMERIC_MAX, NUMERIC_MIN, hash_value_str, memo_key};
 use crate::math_parser::MathParser;
 use crate::rule::RF_CAPTURE_UNIF;
@@ -383,7 +383,7 @@ fn group_count(tag: &Tag) -> i32 {
 // Sibling calls stay method-like; the action layer enters through the `Engine`
 // forwarders in mod.rs.
 // ===========================================================================
-impl Matcher<'_> {
+impl<'a> Matcher<'a> {
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-tag-match-reading-fn+2]
     // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-tag-match-reading-fn+2]
     // [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-tag-match-reading-fn+2]
@@ -874,12 +874,12 @@ impl Matcher<'_> {
         unif_mode: bool,
     ) -> Result<bool, crate::error::RunError> {
         let base = path.len();
-        let mut levels = vec![self.trie_level_entries(set, special, path)];
+        let mut levels = vec![self.trie_level_order(set, special, path).iter()];
         loop {
             let Some(level) = levels.last_mut() else {
                 return Ok(false);
             };
-            let Some(tid) = level.next() else {
+            let Some(&(_, tid)) = level.next() else {
                 levels.pop();
                 if !levels.is_empty() {
                     path.pop();
@@ -898,30 +898,18 @@ impl Matcher<'_> {
                     path.truncate(base);
                     return Ok(true);
                 }
-                TrieEntry::Descend => levels.push(self.trie_level_entries(set, special, path)),
+                TrieEntry::Descend => levels.push(self.trie_level_order(set, special, path).iter()),
             }
         }
     }
 
-    /// The entries of the trie level [`Self::does_set_match_reading_trie`]
-    /// walks at `path`, in ascending `Tag::hash` order, snapshot with a short
-    /// borrow; none when `path` names no level.
-    fn trie_level_entries(
-        &self,
-        set: u32,
-        special: bool,
-        path: &[TagId],
-    ) -> std::vec::IntoIter<TagId> {
-        let mut entries: Vec<(TagId, u32)> = match self.trie_level_at(set, special, path) {
-            Some(t) => t
-                .keys()
-                .map(|k| (*k, self.grammar.single_tags_list[k.0].hash.get()))
-                .collect(),
-            None => Vec::new(),
-        };
-        entries.sort_by_key(|e| e.1);
-        let tids: Vec<TagId> = entries.into_iter().map(|(tid, _)| tid).collect();
-        tids.into_iter()
+    /// The keys of the trie level [`Self::does_set_match_reading_trie`] walks
+    /// at `path`, with their hashes, in ascending `Tag::hash` order; none when
+    /// `path` names no level. Borrowed from the core, not from `self`.
+    fn trie_level_order(&self, set: u32, special: bool, path: &[TagId]) -> &'a [(u32, TagId)] {
+        let core: &'a GrammarCore = self.core;
+        self.trie_level_at(set, special, path)
+            .map_or(&[], |level| level.by_hash(&core.single_tags_list))
     }
 
     /// One entry of a trie level: test the reading for the tag, and say
@@ -967,14 +955,14 @@ impl Matcher<'_> {
     }
 
     /// Resolve `set`'s `trie`/`trie_special` (per `special`) down `path` (a
-    /// `TagId` sequence) to the named node, `None` when the path is absent. A
-    /// SHORT borrow: the returned ref lives only until the caller's snapshot
-    /// completes, so it is never held across a `&mut self` re-entry. `path` is the
-    /// root-to-node key of the address-free [`UnifKey`]; navigating it fresh at
-    /// each matcher step replaces holding a laundered sub-trie borrow. Requires a
-    /// non-empty `path` (a node is named by at least one key).
-    fn trie_node_at(&self, set: u32, special: bool, path: &[TagId]) -> Option<&TrieNode> {
-        let s = self.grammar.set_by_number(SetNumber(set));
+    /// `TagId` sequence) to the named node, `None` when the path is absent.
+    /// Borrowed from the core, which nothing writes during a run, so the node
+    /// can be held across a `&mut self` call. `path` is the root-to-node key of
+    /// the address-free [`UnifKey`]. Requires a non-empty `path` (a node is
+    /// named by at least one key).
+    fn trie_node_at(&self, set: u32, special: bool, path: &[TagId]) -> Option<&'a TrieNode> {
+        let core: &'a GrammarCore = self.core;
+        let s = core.set_by_number(SetNumber(set));
         let root = if special { &s.trie_special } else { &s.trie };
         let mut node = root.get(path.first()?)?;
         for tid in &path[1..] {
@@ -985,10 +973,11 @@ impl Matcher<'_> {
 
     /// The trie LEVEL walked when at `path`: the root trie for an empty `path`
     /// (the C++ top-level `doesSetMatchReading_trie(theset.trie_special)` walk),
-    /// else the child-trie of the node named by `path`. Short borrow, like
-    /// [`Self::trie_node_at`].
-    fn trie_level_at(&self, set: u32, special: bool, path: &[TagId]) -> Option<&TagTrie> {
-        let s = self.grammar.set_by_number(SetNumber(set));
+    /// else the child-trie of the node named by `path`. Borrowed from the core,
+    /// like [`Self::trie_node_at`].
+    fn trie_level_at(&self, set: u32, special: bool, path: &[TagId]) -> Option<&'a TagTrie> {
+        let core: &'a GrammarCore = self.core;
+        let s = core.set_by_number(SetNumber(set));
         let root = if special { &s.trie_special } else { &s.trie };
         if path.is_empty() {
             return Some(root);
@@ -1012,16 +1001,9 @@ impl Matcher<'_> {
     ) -> Result<bool, crate::error::RunError> {
         let mut retval = false;
 
-        // Fail-fast pre-check. Snapshot the ff_tags ids with a short borrow.
-        let ff: Vec<TagId> = {
-            let s = self.grammar.set_by_number(SetNumber(set_number));
-            if s.ff_tags.empty() {
-                Vec::new()
-            } else {
-                s.ff_tags.iter().copied().collect()
-            }
-        };
-        for tid in ff {
+        // Fail-fast pre-check, over the core's set: nothing writes it mid-run.
+        let core: &'a GrammarCore = self.core;
+        for &tid in core.set_by_number(SetNumber(set_number)).ff_tags.iter() {
             let tagv = self.grammar.single_tags_list.view(self.core, tid.0);
             if self.does_tag_match_reading(reading, tid, &tagv, unif_mode, false)? != 0 {
                 return Ok(false);
@@ -1029,35 +1011,30 @@ impl Matcher<'_> {
         }
 
         // Main fast path: merge-intersect the reading's plain tags with the trie's
-        // first-level keys (both ascending by hash). `entries` is snapshotted with
-        // a short borrow, each key with its node's flags (never held across a
-        // `&mut self` re-entry). `path` is the root-to-node key of the [`UnifKey`].
+        // first-level keys (both ascending by hash). The level and its nodes are
+        // borrowed from the core; the reading's tags are copied out, because the
+        // walk below can allocate readings. `path` is the root-to-node key of the
+        // [`UnifKey`].
         let plain: Vec<u32> = self.readings.get(reading.0).tags_plain.as_slice().to_vec();
-        let entries: Vec<(TagId, u32, bool, bool)> = {
-            match self.trie_level_at(set_number, false, &[]) {
-                Some(t) if !plain.is_empty() => {
-                    let mut e: Vec<(TagId, u32, bool, bool)> = t
-                        .iter()
-                        .map(|(k, n)| {
-                            let hash = self.grammar.single_tags_list[k.0].hash.get();
-                            (*k, hash, n.terminal, n.trie.is_some())
-                        })
-                        .collect();
-                    e.sort_by_key(|x| x.1);
-                    e
-                }
-                _ => Vec::new(),
-            }
+        let root = self.trie_level_at(set_number, false, &[]);
+        let entries: &'a [(u32, TagId)] = match root {
+            Some(t) if !plain.is_empty() => t.by_hash(&core.single_tags_list),
+            _ => &[],
         };
-        if !entries.is_empty() {
+        if let Some(root) = root
+            && !entries.is_empty()
+        {
             let front_hash = plain[0]; // tags_plain.front() (smallest)
-            let smallest_trie_hash = entries[0].1; // trie.begin()->first->hash
+            let smallest_trie_hash = entries[0].0; // trie.begin()->first->hash
             let mut oi = plain.partition_point(|&x| x < smallest_trie_hash);
-            let mut ii = entries.partition_point(|e| e.1 < front_hash);
+            let mut ii = entries.partition_point(|e| e.0 < front_hash);
             let mut path: Vec<TagId> = Vec::new();
             while oi < plain.len() && ii < entries.len() {
-                if plain[oi] == entries[ii].1 {
-                    let (tid, _, terminal, has_child) = entries[ii];
+                if plain[oi] == entries[ii].0 {
+                    let tid = entries[ii].1;
+                    let (terminal, has_child) = root
+                        .get(&tid)
+                        .map_or((false, false), |n| (n.terminal, n.trie.is_some()));
                     path.clear();
                     path.push(tid);
                     if terminal {
@@ -1084,10 +1061,10 @@ impl Matcher<'_> {
                     }
                     ii += 1;
                 }
-                while oi < plain.len() && ii < entries.len() && plain[oi] < entries[ii].1 {
+                while oi < plain.len() && ii < entries.len() && plain[oi] < entries[ii].0 {
                     oi += 1;
                 }
-                while oi < plain.len() && ii < entries.len() && entries[ii].1 < plain[oi] {
+                while oi < plain.len() && ii < entries.len() && entries[ii].0 < plain[oi] {
                     ii += 1;
                 }
             }

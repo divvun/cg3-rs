@@ -4782,12 +4782,27 @@ children (
                 id runtime-perf.trie-hash-order
                 title "Keep each set's trie levels in tag-hash order once the grammar is loaded: a set test now collects a whole level and sorts it by hash on every call, where vislcg3's flat_map is already in that order"
                 deps (runtime-perf.bench runtime-perf.tag-borrow)
+                sealed true
                 log (
                     {
                         at 2026-12-16T14:21:35.406484Z
                         author "brendan@necessary.nu"
                         kind @decision
                         text "Depends on runtime-perf.tag-borrow. Sets and their tries live in the shared GrammarCore, which never changes during a run. Once the matcher holds a &GrammarCore beside its &mut Grammar (what tag-borrow builds), a set test can walk a hash-ordered trie level in place. Without it, every level would still be copied out of the grammar before the &mut self calls that test each tag, which is half the cost this node removes."
+                    }
+
+                    {
+                        at 2026-12-16T14:36:52.46139Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-16T14:41:50.404851Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
                     }
                 )
             }

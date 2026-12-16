@@ -51,6 +51,8 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::ops::{Deref, DerefMut};
+use std::sync::OnceLock;
 
 use crate::arena::{Arena, TagId};
 use crate::grammar::{GrammarCore, Phase};
@@ -78,7 +80,7 @@ impl Drop for TrieNode {
     fn drop(&mut self) {
         let mut pending: Vec<Box<TagTrie>> = self.trie.take().into_iter().collect();
         while let Some(mut level) = pending.pop() {
-            let nodes = std::mem::take(&mut *level).into_values();
+            let nodes = std::mem::take(&mut **level).into_values();
             pending.extend(nodes.filter_map(|mut node| node.trie.take()));
         }
     }
@@ -87,11 +89,60 @@ impl Drop for TrieNode {
 // [spec:cg3:def:tag-trie.cg3.trie-t]
 /// C++ `typedef bc::flat_map<Tag*, trie_node_t, compare_Tag> trie_t`.
 ///
-/// Ported as a `BTreeMap` keyed by [`TagId`]; C++ ordering-by-`Tag->hash` is
-/// re-derived where it matters (see module docs). Clean public alias so the
-/// lead can repoint `Set::trie` / `Set::trie_special` here (replacing the
-/// `crate::set::TrieTodo` placeholder).
-pub type TagTrie = BTreeMap<TagId, TrieNode>;
+/// A `BTreeMap` keyed by [`TagId`], which this derefs to; C++ ordering-by-
+/// `Tag->hash` is re-derived where it matters (see module docs).
+///
+/// The matcher walks a level in hash order on every set test, so the order
+/// is kept here once worked out: [`by_hash`](Self::by_hash) sorts a level on
+/// its first call and keeps the result, and any `&mut` access to the level
+/// drops it. A grammar is not changed once loaded, so during a run each level
+/// is sorted at most once, and the sorted keys are read in place.
+#[derive(Default, Debug, Clone)]
+pub struct TagTrie {
+    map: BTreeMap<TagId, TrieNode>,
+    by_hash: OnceLock<Box<[(u32, TagId)]>>,
+}
+
+impl Deref for TagTrie {
+    type Target = BTreeMap<TagId, TrieNode>;
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        &self.map
+    }
+}
+
+impl DerefMut for TagTrie {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.by_hash.take();
+        &mut self.map
+    }
+}
+
+impl<'a> IntoIterator for &'a TagTrie {
+    type Item = (&'a TagId, &'a TrieNode);
+    type IntoIter = std::collections::btree_map::Iter<'a, TagId, TrieNode>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.map.iter()
+    }
+}
+
+impl TagTrie {
+    /// This level's keys with their hashes, ascending by hash, the C++
+    /// `compare_Tag` order. A STABLE sort, so equal-hash keys keep their
+    /// `TagId` order, as [`ordered_entries`] does. `tags` must be the arena the
+    /// keys index; the first call's answer is kept until the level changes.
+    pub fn by_hash(&self, tags: &Arena<Tag>) -> &[(u32, TagId)] {
+        self.by_hash.get_or_init(|| {
+            let mut keys: Vec<(u32, TagId)> = self
+                .map
+                .keys()
+                .map(|&k| (tags[k.0].hash.get(), k))
+                .collect();
+            keys.sort_by_key(|&(hash, _)| hash);
+            keys.into_boxed_slice()
+        })
+    }
+}
 
 /// Collects the trie's entries in the C++ `compare_Tag` order — ascending
 /// `Tag->hash`. Not a manifest symbol: port infrastructure standing in for the
@@ -307,7 +358,7 @@ impl<'a> CopyLevel<'a> {
     fn of(src: &'a TagTrie) -> Self {
         CopyLevel {
             src: src.iter(),
-            out: TagTrie::new(),
+            out: TagTrie::default(),
             open: None,
         }
     }
@@ -330,7 +381,7 @@ impl Clone for TrieNode {
 /// C++ `trie_copy` — deep-copies a whole trie, returning a new `trie_t` by value.
 /// Order-independent, so no grammar needed.
 pub fn trie_copy(trie: &TagTrie) -> TagTrie {
-    let mut nt = TagTrie::new();
+    let mut nt = TagTrie::default();
     for (k, node) in trie.iter() {
         let n = nt.entry(*k).or_default();
         n.terminal = node.terminal;
@@ -702,7 +753,7 @@ mod tests {
         let b = mk_tag(&mut g, 20, 1, T_MAPPING);
         let c = mk_tag(&mut g, 30, 2, crate::tag::TagType::empty());
 
-        let mut trie = TagTrie::new();
+        let mut trie = TagTrie::default();
         // Insert the 2-tag path [a, b].
         assert!(trie_insert(&mut trie, &vec![a, b], 0));
         // A single non-branching chain ending in a terminal -> singular.
@@ -745,7 +796,7 @@ mod tests {
         let p = mk_tag(&mut g, 100, 2, crate::tag::TagType::empty()); // high-hash shared prefix
 
         // Trie shape: p -> { leaf_lo (terminal), leaf_hi (terminal) }.
-        let mut trie = TagTrie::new();
+        let mut trie = TagTrie::default();
         assert!(trie_insert(&mut trie, &vec![p, leaf_lo], 0));
         assert!(trie_insert(&mut trie, &vec![p, leaf_hi], 0));
 
@@ -788,7 +839,7 @@ mod tests {
         let a = mk_tag(&mut g, 0x11, 7, crate::tag::TagType::empty()); // number 7
         let b = mk_tag(&mut g, 0x22, 9, crate::tag::TagType::empty()); // number 9
 
-        let mut trie = TagTrie::new();
+        let mut trie = TagTrie::default();
         // Two single-tag terminal paths: a and b (both top-level terminals).
         assert!(trie_insert(&mut trie, &vec![a], 0));
         assert!(trie_insert(&mut trie, &vec![b], 0));
@@ -834,7 +885,7 @@ mod tests {
 
         // Two paths sharing the `a` prefix: [a, b] and [a, c] -> a has a sub-trie
         // with two children (drives trie_copy_helper recursion).
-        let mut trie = TagTrie::new();
+        let mut trie = TagTrie::default();
         trie_insert(&mut trie, &vec![a, b], 0);
         trie_insert(&mut trie, &vec![a, c], 0);
 

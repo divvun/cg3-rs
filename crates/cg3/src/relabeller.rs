@@ -170,7 +170,7 @@ pub fn trie_copy<P: Phase>(
     source: &Arena<Tag>,
     grammar: &mut GrammarCore<P>,
 ) -> TagTrie {
-    let mut nt = TagTrie::new();
+    let mut nt = TagTrie::default();
     // Collect the source keys/nodes first so the `&mut grammar` re-intern borrow
     // does not alias an immutable borrow of `trie` (which lives inside a Set in
     // the same grammar at the call sites).
@@ -207,7 +207,7 @@ pub fn trie_copy_helper_reintern<P: Phase>(
     source: &Arena<Tag>,
     grammar: &mut GrammarCore<P>,
 ) -> Box<TagTrie> {
-    let mut nt = Box::new(TagTrie::new());
+    let mut nt = Box::new(TagTrie::default());
     let entries: Vec<(TagId, TrieNode)> = trie.iter().map(|(k, n)| (*k, n.clone())).collect();
     for (k, node) in entries {
         let tagcopy = source[k.0].clone();
