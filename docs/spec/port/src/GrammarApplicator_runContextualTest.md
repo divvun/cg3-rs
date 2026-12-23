@@ -261,7 +261,7 @@
 > [spec:cg3:def:grammar-applicator-run-contextual-test.cg3.grammar-applicator.run-single-test-fn]
 > Cohort* GrammarApplicator::runSingleTest(Cohort* cohort, const ContextualTest* test, uint8_t& rvs, bool* retval, Cohort** deep, Cohort* origin)
 
-> [spec:cg3:sem:grammar-applicator-run-contextual-test.cg3.grammar-applicator.run-single-test-fn]
+> [spec:cg3:sem:grammar-applicator-run-contextual-test.cg3.grammar-applicator.run-single-test-fn+1]
 > The atomic "does this one cohort match the test" step; also computes barrier
 > and scan-break signals. Save `regexgrpz = context_stack.back().regexgrp_ct`.
 > Side effects driven by position flags: if POS_MARK_SET, set_mark(cohort); if
@@ -309,4 +309,8 @@
 > `ReadingId`-keyed membership sets on `RuleScratch` (the Reading-resident
 > bitfields are re-homed there); behavior identical. `context.matched_*`
 > (the dSMC_Context fields) are plain bools, unchanged.
+>
+> PORT DIVERGENCE (`[spec:cg3:req:robustness.attachments]`): the port has no
+> such clear. The marks say which of the target's readings the rule matched,
+> and an attaching test does not touch them.
 

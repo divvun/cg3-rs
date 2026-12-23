@@ -233,12 +233,12 @@
 > after any `runSingleRule` call that reports a change (`rv ||
 > readings_changed`), which includes the RF_REPEAT case, and on bailout;
 > `runGrammarOnWindow` clears it per window. See
-> `[spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]`.
+> `[spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+4]`.
 
 > [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn]
 > bool GrammarApplicator::runSingleRule(SingleWindow& current, const Rule& rule, RuleCallback reading_cb, RuleCallback cohort_cb)
 
-> [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]
+> [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+4]
 > Iterates one rule over its candidate cohorts in the window, decides which
 > readings are valid targets (matching both the target set and all contextual
 > tests), and invokes the caller-supplied `reading_cb`/`cohort_cb` to perform the
@@ -367,6 +367,11 @@
 > lands on an unrelated cohort, and for an attached cohort before the target
 > it walks back over targets already acted on — either way a COPYCOHORT or
 > ADDCOHORT whose new cohort the rule matches applies again without end.
+>
+> PORT DIVERGENCE (`[spec:cg3:req:robustness.attachments]`): the context's
+> `attach_to` is cleared before each reading is tested and again when its tests
+> fail, and a reading that reuses a cached result takes the `attach_to` saved
+> with it. The C++ clears it only with the cohort.
 >
 > PORT DIVERGENCE (REMCOHORT goes on to the next cohort): after REMCOHORT
 > removes the apply-to cohort, the port MUST resume the cohort loop at the

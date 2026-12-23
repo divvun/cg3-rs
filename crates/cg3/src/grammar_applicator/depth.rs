@@ -67,8 +67,12 @@ impl Matcher<'_> {
         origin: Option<CohortId>,
     ) -> Result<Option<CohortId>, RunError> {
         self.enter_nesting(Nesting::Link)?;
+        let attached = self.get_attach_to();
         let found = self.run_contextual_test(sw, position, test, deep, origin);
         self.scratch.nesting -= 1;
+        if let Ok(None) = found {
+            self.put_back_attach_to(attached);
+        }
         found
     }
 

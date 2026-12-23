@@ -19,6 +19,11 @@ use crate::types::{GlobalNumber, TagHash};
 
 use super::*;
 
+/// What the target's readings attached to, by plain signature, for the readings
+/// that take their result from `readings_plain`. One that attached to nothing is
+/// not in here.
+type Attachments = crate::flat_map::FlatMap<u32, crate::grammar_applicator::ReadingSpec>;
+
 impl crate::grammar_applicator::Engine<'_> {
     /// A rule's context tests in the order THIS run tries them: the reordered
     /// copy in [`RuleScratch::test_order`] if the self-reorder has ever fired for
@@ -53,9 +58,9 @@ impl crate::grammar_applicator::Engine<'_> {
     }
 
     // [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+2]
-    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]
+    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+4]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+2]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+3]
     /// C++ `bool runSingleRule(SingleWindow& current, const Rule& rule,
     /// RuleCallback reading_cb, RuleCallback cohort_cb)`.
     ///
@@ -322,6 +327,15 @@ impl crate::grammar_applicator::Engine<'_> {
         }
     }
 
+    /// Keep what the reading just tested attached to, if anything.
+    fn keep_attachment(&mut self, attachments: &mut Attachments, signature: u32) {
+        let attached = self.get_attach_to();
+        if attached.cohort.is_some() {
+            attachments.insert(signature, attached);
+        }
+    }
+
+    // [spec:cg3:req:robustness.attachments]
     /// The body of [`Self::run_single_rule`] (everything inside the `popper`
     /// scope guard). Split out so the guard's `cohortsets`/`rocits` pop runs on
     /// every early-return path. See [`Self::run_single_rule`] for the markers.
@@ -461,6 +475,7 @@ impl crate::grammar_applicator::Engine<'_> {
             let mut num_iff: usize = 0;
             let mut num_immutable: usize = 0;
             let mut reading_contexts: Vec<crate::grammar_applicator::RuleContext> = Vec::new();
+            let mut attachments = Attachments::default();
 
             // Assume Iff is Remove until a context matches.
             if rtype0 == KIff {
@@ -525,6 +540,9 @@ impl crate::grammar_applicator::Engine<'_> {
                     let f = self.scratch.context_stack.last_mut().unwrap();
                     f.target.reading = Some(reading_i);
                     f.target.subreading = Some(reading);
+                    // DIVERGENCE: the C++ keeps what an earlier reading
+                    // attached to.
+                    f.attach_to = Default::default();
                 }
                 self.scratch.clear_matched(reading);
 
@@ -606,6 +624,7 @@ impl crate::grammar_applicator::Engine<'_> {
                         let f = self.scratch.context_stack.last_mut().unwrap();
                         f.unif_tags = ut;
                         f.unif_sets = us;
+                        f.attach_to = attachments.get(&r_hash_plain).cloned().unwrap_or_default();
                     }
                     test_good = mtst;
                     reading_contexts.push(self.scratch.context_stack.last().unwrap().clone());
@@ -806,7 +825,9 @@ impl crate::grammar_applicator::Engine<'_> {
                             }
                         }
                     } else {
-                        self.scratch.context_stack.last_mut().unwrap().regexgrp_ct = orz;
+                        let f = self.scratch.context_stack.last_mut().unwrap();
+                        f.regexgrp_ct = orz;
+                        f.attach_to = Default::default();
                         if !self.cfg.debug_rules.empty() && self.cfg.debug_rules.contains(rline) {
                             self.rr_print_debug_rule(rule, true, false);
                         }
@@ -831,6 +852,7 @@ impl crate::grammar_applicator::Engine<'_> {
                 }
 
                 self.scratch.readings_plain.insert(r_hash_plain, reading);
+                self.keep_attachment(&mut attachments, r_hash_plain);
                 {
                     let mut rc = Some(reading_i);
                     while let Some(r) = rc {

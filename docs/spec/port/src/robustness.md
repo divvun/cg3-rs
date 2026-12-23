@@ -117,6 +117,28 @@ process. Having written a file does not make it trusted when it is read back.
 > the cohort the rule had to leave alone is printed without a reading. They also
 > count against the next cohort, which can keep a reading the rule removes.
 
+> [spec:cg3:req:robustness.attachments]
+> A rule runs once for each reading of its target, and which cohort it acts on
+> MUST be settled by that run alone: the cohort an attaching (`A`) test attached
+> to, or the target's own when no test attached. An attachment MUST NOT last to
+> the next reading. A reading that takes over the result of an earlier one with
+> the same plain tags takes its attachment with it. A test that fails attaches
+> to nothing, whether it is one of the rule's, a template's alternative or a
+> careful test that held for some readings; so an IFF whose tests fail removes
+> from the target's cohort. An attaching test MUST NOT change which readings
+> the rule has matched, and IFF selects or removes by whether the rule's tests
+> held, not the attaching test alone.
+>
+> This is what the CG-3 manual describes: `A` changes "the cohort to be
+> affected, instead of the target of the rule", a rule is run "once per
+> reading", and IFF removes when "the contextual tests" are not satisfied.
+>
+> PORT DIVERGENCE (operator decision, plan node `attachments`): vislcg3 keeps
+> the attachment until another replaces it or the target cohort is done, so a
+> reading that matched without attaching is acted on in the cohort an earlier
+> one attached to, and what an IFF does with a failed test depends on whether
+> the attaching test ran before it, which changes as vislcg3 reorders tests.
+
 > [spec:cg3:req:robustness.affected-cohorts]
 > The readings of one target cohort can attach to different cohorts, as with a
 > `$$` set. SELECT, REMOVE and IFF MUST act on each cohort they matched a

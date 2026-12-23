@@ -5126,4 +5126,36 @@ children (
             }
         )
     }
+
+    {
+        id attachments
+        title "Settle for each target reading on its own which cohort a rule acts on: vislcg3 keeps the attachment of an earlier reading, or of a test that failed"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:req:robustness.attachments])
+        }
+        deps (affected-cohorts)
+        log (
+            {
+                at 2026-12-23T21:20:04.689601Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-23T21:20:05.760316Z
+                author "brendan@necessary.nu"
+                kind @decision
+                text "Operator decision (2026-12-23): fix this relative of the removal-queue carry-over too, as cg3-rs is not meant to copy vislcg3's bugs. The CG-3 manual was checked first and does not describe the kept attachment: contexts.xml has 'A' \"change the cohort to be affected, instead of the target of the rule\", sets.xml has a rule \"run once per reading\", and rules.xml has IFF remove when the contextual tests are not satisfied. The upstream fixtures that attach (T_Select, T_ContextTestJump, T_MergeCohorts) give the same output. Clearing the attachment alone is not enough: a reading served from the plain-signature cache relied on the kept one, IFF asked the attached reading instead of the target whether its tests held, the matcher cleared the marks of the whole cohort it attached to, which can be the target's, and a careful test or a template alternative that failed left the rule attached. This needs affected-cohorts: without it, more rules have readings to act on in two cohorts at once, and the action goes wrong for them."
+            }
+
+            {
+                at 2026-12-23T22:14:07.893813Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
+    }
 )

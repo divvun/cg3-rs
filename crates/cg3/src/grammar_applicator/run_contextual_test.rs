@@ -63,13 +63,12 @@ use crate::cohort_iterator::{
 };
 use crate::contextual_test::PosJumpPos::{JumpAttach, JumpMark, JumpTarget};
 use crate::contextual_test::{
-    MASK_POS_LORR, MASK_SELF_NB, POS_ABSOLUTE, POS_ALL, POS_ATTACH_TO, POS_BAG_OF_TAGS,
-    POS_CAREFUL, POS_DEP_CHILD, POS_DEP_DEEP, POS_DEP_GLOB, POS_DEP_PARENT, POS_DEP_SIBLING,
-    POS_JUMP, POS_LEFT, POS_LEFT_PAR, POS_LEFTMOST, POS_LOOK_DELAYED, POS_LOOK_DELETED,
-    POS_LOOK_IGNORED, POS_MARK_SET, POS_NEGATE, POS_NONE, POS_NOT, POS_PASS_ORIGIN, POS_RELATION,
-    POS_RIGHT, POS_RIGHT_PAR, POS_RIGHTMOST, POS_SCANALL, POS_SCANFIRST, POS_SELF, POS_SPAN_BOTH,
-    POS_SPAN_LEFT, POS_SPAN_RIGHT, POS_TMPL_OVERRIDE, POS_UNKNOWN, POS_WITH, PosFlags,
-    TestOverride, TestRef,
+    MASK_POS_LORR, MASK_SELF_NB, POS_ABSOLUTE, POS_ALL, POS_BAG_OF_TAGS, POS_CAREFUL,
+    POS_DEP_CHILD, POS_DEP_DEEP, POS_DEP_GLOB, POS_DEP_PARENT, POS_DEP_SIBLING, POS_JUMP, POS_LEFT,
+    POS_LEFT_PAR, POS_LEFTMOST, POS_MARK_SET, POS_NEGATE, POS_NONE, POS_NOT, POS_PASS_ORIGIN,
+    POS_RELATION, POS_RIGHT, POS_RIGHT_PAR, POS_RIGHTMOST, POS_SCANALL, POS_SCANFIRST, POS_SELF,
+    POS_SPAN_BOTH, POS_SPAN_LEFT, POS_SPAN_RIGHT, POS_TMPL_OVERRIDE, POS_UNKNOWN, POS_WITH,
+    PosFlags, TestOverride, TestRef,
 };
 use crate::inlines::{make_64, si32};
 use crate::single_window::{SingleWindow, less_cohort};
@@ -189,9 +188,9 @@ impl Matcher<'_> {
     }
 
     // [spec:cg3:def:grammar-applicator-run-contextual-test.cg3.grammar-applicator.run-single-test-fn]
-    // [spec:cg3:sem:grammar-applicator-run-contextual-test.cg3.grammar-applicator.run-single-test-fn]
+    // [spec:cg3:sem:grammar-applicator-run-contextual-test.cg3.grammar-applicator.run-single-test-fn+1]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-test-fn]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-test-fn]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-test-fn+1]
     /// The atomic "does this one cohort match the test" step; also computes the
     /// barrier/scan-break signals into the `rvs` accumulator.
     /// C++ `Cohort* runSingleTest(Cohort* cohort, const ContextualTest*, uint8_t&
@@ -232,15 +231,6 @@ impl Matcher<'_> {
 
         if test_pos.intersects(POS_MARK_SET) {
             self.set_mark(Some(cid));
-        }
-        if test_pos.intersects(POS_ATTACH_TO) && self.get_attach_to().cohort != Some(cid) {
-            // Clear readings for rules that care about readings.
-            let lists = self.rst_gather_lists(cid, test_pos);
-            for list in lists.into_iter().flatten() {
-                for reading in list {
-                    self.scratch.clear_matched(reading);
-                }
-            }
         }
         if test_pos.intersects(POS_WITH) {
             self.scratch.merge_with = Some(cid);
@@ -370,30 +360,6 @@ impl Matcher<'_> {
         self.run_single_test(cohort, test, rvs, deep, origin)
     }
 
-    /// C++ `runSingleTest`'s `ReadingList* lists[4]` collection: slot 0 =
-    /// `readings`; 1/2/3 = `deleted`/`delayed`/`ignored` when the matching
-    /// `POS_LOOK_*` flag is set. Cloned so the cohorts arena is not borrowed while
-    /// mutating the readings arena. Not a manifest symbol.
-    fn rst_gather_lists(
-        &self,
-        cohort: CohortId,
-        pos: crate::contextual_test::PosFlags,
-    ) -> [Option<Vec<crate::arena::ReadingId>>; 4] {
-        let c = self.cohorts.get(cohort.0);
-        let mut lists: [Option<Vec<crate::arena::ReadingId>>; 4] =
-            [Some(c.readings.clone()), None, None, None];
-        if pos.intersects(POS_LOOK_DELETED) {
-            lists[1] = Some(c.deleted.clone());
-        }
-        if pos.intersects(POS_LOOK_DELAYED) {
-            lists[2] = Some(c.delayed.clone());
-        }
-        if pos.intersects(POS_LOOK_IGNORED) {
-            lists[3] = Some(c.ignored.clone());
-        }
-        lists
-    }
-
     // [spec:cg3:def:grammar-applicator-run-contextual-test.cg3.grammar-applicator.pos-output-helper-fn]
     // [spec:cg3:sem:grammar-applicator-run-contextual-test.cg3.grammar-applicator.pos-output-helper-fn]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.pos-output-helper-fn]
@@ -498,6 +464,7 @@ impl Matcher<'_> {
         let max = self.scratch.tmpl_cntx.max;
         let in_template = self.scratch.tmpl_cntx.in_template;
         self.scratch.tmpl_cntx.in_template = true;
+        let attached = self.get_attach_to();
 
         let test_linked = self.grammar.contexts_arena[test.id.0].linked;
         if let Some(l) = test_linked {
@@ -570,6 +537,7 @@ impl Matcher<'_> {
             self.scratch.tmpl_cntx.min = min;
             self.scratch.tmpl_cntx.max = max;
             self.scratch.tmpl_cntx.in_template = in_template;
+            self.put_back_attach_to(attached);
         }
 
         Ok(cohort)

@@ -62,9 +62,9 @@ impl crate::grammar_applicator::Engine<'_> {
     }
 
     // [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+2]
-    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]
+    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+4]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+2]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+3]
     // [spec:cg3:req:robustness.refused-readings]
     // [spec:cg3:req:robustness.affected-cohorts]
     // [spec:cg3:req:robustness.shared-readings+2]
@@ -349,9 +349,10 @@ impl crate::grammar_applicator::Engine<'_> {
     }
 
     // [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+2]
-    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]
+    // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+4]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+2]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+3]
+    // [spec:cg3:req:robustness.attachments]
     // [spec:cg3:req:robustness.accepted-grammars-run]
     /// C++ `reading_cb` lambda of `runRulesOnSingleWindow` — the per-matched-reading
     /// action. Dispatches every reading-level rule type. `&mut RRState` carries the
@@ -377,10 +378,13 @@ impl crate::grammar_applicator::Engine<'_> {
             (r.r#type, r.flags, r.number, r.sub_reading)
         };
 
-        if rtype == KSelect || (rtype == KIff && self.apply_to_matched_tests()) {
+        // DIVERGENCE: the C++ asks the apply-to reading whether IFF's tests
+        // held, which an attaching test marks by that one test.
+        let target = self.scratch.context_stack.last().unwrap().target.subreading;
+        let tests_held = self.scratch.matched_tests.contains(&target.unwrap());
+        if rtype == KSelect || (rtype == KIff && tests_held) {
             let r = self.rr_apply_to_reading(rule)?;
             let on = self.get_apply_to();
-            let target = self.scratch.context_stack.last().unwrap().target.subreading;
             let protected = self.doc.store.readings.get(target.unwrap().0).immutable;
             let queue = st.queue_for(on.cohort.unwrap());
             queue_once(
@@ -415,15 +419,6 @@ impl crate::grammar_applicator::Engine<'_> {
             self.reading_cb_rest(st, rule, rtype, rflags, rnumber, rsub_reading)?;
         }
         Ok(())
-    }
-
-    /// Whether the apply-to subreading matched its tests — the C++
-    /// `(rule->type == K_IFF && get_apply_to().subreading->matched_tests)` guard.
-    fn apply_to_matched_tests(&self) -> bool {
-        self.get_apply_to()
-            .subreading
-            .map(|sr| self.scratch.matched_tests.contains(&sr))
-            .unwrap_or(false)
     }
 
     // [spec:cg3:req:robustness.accepted-grammars-run]

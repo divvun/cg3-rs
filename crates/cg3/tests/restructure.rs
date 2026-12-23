@@ -64,8 +64,8 @@ fn addcohort_inserts_into_the_attached_cohorts_window() {
 }
 
 // [spec:cg3:req:robustness.cross-window-actions/test]
-// [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+2/test]
-// [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3/test]
+// [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+3/test]
+// [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+4/test]
 #[test]
 fn cross_window_addcohort_applies_once_per_target() {
     // The attached `w` sits at a lower position in its window than two of the
@@ -292,7 +292,7 @@ fn a_removed_cohort_inside_an_enclosure_stays_hidden() {
     );
 }
 
-// [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3/test]
+// [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+4/test]
 #[test]
 fn remcohort_goes_on_to_the_next_cohort() {
     // The rule goes on to remove `b` before the REMOVE runs, so no X precedes
@@ -309,7 +309,7 @@ fn remcohort_goes_on_to_the_next_cohort() {
     assert_eq!(run_in_process(grammar, &input, true), want);
 }
 
-// [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3/test]
+// [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+4/test]
 #[test]
 fn remcohort_of_the_last_cohort_ends_the_loop() {
     // `c` is the window's last cohort, so nothing follows it to resume at;
@@ -324,7 +324,7 @@ fn remcohort_of_the_last_cohort_ends_the_loop() {
     assert_eq!(run_in_process(grammar, &input, true), want);
 }
 
-// [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3/test]
+// [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+4/test]
 #[test]
 fn splitcohort_goes_on_to_the_first_split_cohort() {
     // The rule goes on from `a`'s split to split `b` before the REMOVE runs, so

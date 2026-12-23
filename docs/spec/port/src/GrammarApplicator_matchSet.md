@@ -160,7 +160,7 @@
 > [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-helper-fn]
 > inline bool GrammarApplicator::doesSetMatchCohort_helper(Cohort& cohort, Reading& reading, const Set& theset, dSMC_Context* context)
 
-> [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-helper-fn]
+> [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-helper-fn+1]
 > Core per-reading matcher used by the Careful/Normal cohort tests; handles
 > child-unification snapshot/rollback, negation, the linked contextual test,
 > and attach-to bookkeeping. `retval` starts false. Grab scratch containers
@@ -200,6 +200,10 @@
 > v` maps 1:1 to insert (true) / remove (false), each read to a membership test;
 > behavior identical, the matcher no longer writes the document. The
 > `context->matched_*` frame fields are plain bools, unchanged.
+>
+> PORT DIVERGENCE (`[spec:cg3:req:robustness.attachments]`): a POS_ATTACH_TO
+> test stores neither `reading.matched_target` nor `reading.matched_tests`; it
+> only records the attach-to target.
 
 > [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn]
 > bool GrammarApplicator::doesSetMatchCohortNormal(Cohort& cohort, const uint32_t set, dSMC_Context* context)

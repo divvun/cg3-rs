@@ -445,7 +445,7 @@
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-helper-fn]
 > inline bool doesSetMatchCohort_helper(Cohort& cohort, Reading& reading, const Set& theset, dSMC_Context* context = nullptr)
 
-> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-helper-fn]
+> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-helper-fn+1]
 > Core per-reading match+link logic shared by the Normal/Careful cohort matchers.
 > Snapshot the current `regexgrp_ct` (as `orz`) and, for ST_CHILD_UNIFY sets (when
 > not FL_CAPTURE_UNIF), snapshot the context's `unif_tags`/`unif_sets` into scoped
@@ -469,6 +469,9 @@
 > `RuleScratch`: each `reading.matched_* = v` store maps 1:1 to insert (true) /
 > remove (false), each read to a membership test; behavior identical. The
 > `context->matched_*` frame fields are plain bools, unchanged.
+>
+> PORT DIVERGENCE (`[spec:cg3:req:robustness.attachments]`): a POS_ATTACH_TO
+> test stores neither mark; it only records the attach-to target.
 
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn]
 > bool doesSetMatchCohortNormal(Cohort& cohort, const uint32_t set, dSMC_Context* context = nullptr)
@@ -1655,7 +1658,7 @@
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn]
 > bool runSingleRule(SingleWindow& current, const Rule& rule, RuleCallback reading_cb, RuleCallback cohort_cb)
 
-> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+2]
+> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+3]
 > Walks the candidate cohorts of one rule, tests each cohort's readings against
 > target+contexts, and invokes the caller-supplied `reading_cb`/`cohort_cb` to
 > perform the rule action. Returns whether anything changed. Set
@@ -1676,7 +1679,7 @@
 > global_number)` skips cohorts known not to match (inserted eagerly) — PORT
 > DIVERGENCE: keyed exactly, cleared before any action and in the scheduling
 > loop, and unused while WITH runs its sub-rules; see
-> `[spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]`. Reset
+> `[spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+4]`. Reset
 > per-cohort scratch (readings_plain, subs_any, regexgrps_*, unif_*). Push a
 > Rule_Context for this cohort. First inner loop over readings: descend to the
 > sub-reading (`get_sub_reading`), clear its `matched_target`/`matched_tests`, skip
@@ -1709,11 +1712,16 @@
 > lands on an unrelated cohort, and for an attached cohort before the target
 > it walks back over targets already acted on — either way a COPYCOHORT or
 > ADDCOHORT whose new cohort the rule matches applies again without end.
+>
+> PORT DIVERGENCE (`[spec:cg3:req:robustness.attachments]`): the context's
+> `attach_to` is cleared before each reading is tested and again when its tests
+> fail, and a reading that reuses a cached result takes the `attach_to` saved
+> with it. The C++ clears it only with the cohort.
 
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-test-fn]
 > Cohort* runSingleTest(Cohort* cohort, const ContextualTest* test, uint8_t& rvs, bool* retval, Cohort** deep = nullptr, Cohort* origin = nullptr)
 
-> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-test-fn]
+> [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-test-fn+1]
 > Evaluates a contextual test against ONE cohort and updates traversal-state bits
 > `rvs` and `*retval`. Snapshot `regexgrp_ct`. Side-setup from `test->pos`: if
 > POS_MARK_SET, `set_mark(cohort)`; if POS_ATTACH_TO and the current attach target
@@ -1739,6 +1747,9 @@
 > `(sWindow, i, ...)` overload bounds-checks `i` against `sWindow->cohorts.size()`
 > (out of range -> TRV_BREAK, *retval=false, return 0) then forwards to the cohort
 > overload.
+>
+> PORT DIVERGENCE (`[spec:cg3:req:robustness.attachments]`): the port does not
+> clear the marks when it attaches.
 
 > [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.set-attach-to-fn]
 > void set_attach_to(Reading* reading, Reading* subreading = nullptr)

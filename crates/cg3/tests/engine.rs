@@ -1373,6 +1373,167 @@ fn cohorts_in_two_windows_share_no_reading() -> Result<(), String> {
     each_lists_its_own(split_and_spanned())
 }
 
+/// The cohort a rule acts on is settled for each target reading by that
+/// reading's own tests. N attaches to `<b>`, and U, whose test does not attach,
+/// is acted on itself; the second N reading, which takes the first one's result
+/// because it has the same tags beside its mapping, attaches to `<b>` too. An
+/// IFF whose tests hold for one reading selects where it attached to, and
+/// removes the other, whose tests fail, from the target's cohort. vislcg3 acts
+/// on the cohort attached to last. A reading of the target's own cohort can be
+/// attached to by several others.
+// [spec:cg3:req:robustness.attachments/test]
+#[test]
+fn each_reading_attaches_on_its_own() -> Result<(), String> {
+    fn applied() -> [String; 4] {
+        [
+            (
+                "TEMPLATE t = (0T (u)) OR (1A (x)) ; ADD (hit) (n) OR (u) (T:t) ;",
+                "\"<a>\"\n\t\"a\" n\n\t\"a\" u\n\"<b>\"\n\t\"b\" x\n",
+            ),
+            (
+                "TEMPLATE t = (0T (u)) OR (1A (x)) ; SUBSTITUTE (q) (hit) (n) OR (u) (T:t) ;",
+                "\"<a>\"\n\t\"a\" n q @X\n\t\"a\" u q\n\t\"a\" n q @Y\n\"<b>\"\n\t\"b\" x q\n",
+            ),
+            (
+                "LIST X = t1 t2 ; IFF $$X (1*A $$X) ;",
+                "\"<a>\"\n\t\"a\" t1\n\t\"a\" t2\n\t\"a\" v\n\"<b>\"\n\t\"b\" t1\n\t\"b\" z\n",
+            ),
+            (
+                "REMOVE (n) (0A (x)) ;",
+                "\"<a>\"\n\t\"a\" n\n\t\"a\" n s\n\t\"a\" x\n",
+            ),
+        ]
+        .map(|(rule, input)| traced(rule, input))
+    }
+    fn acted_on_its_own(outputs: [String; 4]) -> Result<(), String> {
+        let expected = [
+            "\"<a>\"\n\t\"a\" n\n\t\"a\" u hit ADD:1\n\"<b>\"\n\t\"b\" x hit ADD:1\n",
+            "\"<a>\"\n\t\"a\" n q @X @Y\n\t\"a\" u hit SUBSTITUTE:1\n\
+             \"<b>\"\n\t\"b\" x hit SUBSTITUTE:1\n",
+            "\"<a>\"\n\t\"a\" t1\n\t\"a\" v\n;\t\"a\" t2 IFF:1\n\
+             \"<b>\"\n\t\"b\" t1 IFF:1\n;\t\"b\" z IFF:1\n",
+            "\"<a>\"\n\t\"a\" n\n\t\"a\" n s\n;\t\"a\" x REMOVE:1 REMOVE:1\n",
+        ];
+        for (output, expected) in outputs.iter().zip(expected) {
+            if output != expected {
+                return Err(format!("unexpected output:\n{output}"));
+            }
+        }
+        Ok(())
+    }
+    acted_on_its_own(applied())
+}
+
+/// Matching an attaching test records the reading it attached to, and leaves
+/// the marks that say which target readings the rule matched as they were, even
+/// for readings of the cohort it attached to.
+// [spec:cg3:req:robustness.attachments/test]
+// [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-helper-fn+1/test]
+// [spec:cg3:sem:grammar-applicator-run-contextual-test.cg3.grammar-applicator.run-single-test-fn+1/test]
+#[test]
+fn an_attaching_test_leaves_the_marks_alone() -> Result<(), String> {
+    /// What one attaching test did to a cohort with a marked and an unmarked
+    /// reading.
+    struct Attached {
+        to_the_unmarked: bool,
+        marked: [bool; 2],
+    }
+    fn attach() -> Attached {
+        use cg3::contextual_test::TestRef;
+        use cg3::grammar_applicator::{GrammarApplicator, ReadingSpec, RuleContext};
+        use cg3::textual_parser::TextualParser;
+
+        let mut parser = TextualParser::new(cg3::grammar::GrammarCore::default(), false);
+        parser
+            .parse_grammar_named(b"ADD (h) (n) (0A (x)) ;", "marks.cg3")
+            .expect("grammar parses");
+        let core = parser.grammar.finish().expect("reindex");
+        let test = core.rule_by_number[0].tests[0];
+        let mut app = GrammarApplicator::from_core(std::sync::Arc::new(core)).expect("applicator");
+
+        let cohort = cg3::cohort::alloc_cohort(&mut app.doc.store, None);
+        let [target, attached] = ["n", "x"].map(|tag| {
+            let tag = app.add_tag(tag, cg3::tag::TagType::empty()).expect("a tag");
+            let mut engine = app.engine();
+            let reading = cg3::reading::alloc_reading(&mut engine.doc.store, Some(cohort));
+            engine
+                .add_tag_to_reading(reading, tag)
+                .expect("the reading takes the tag");
+            cg3::cohort::append_reading(&mut engine.doc.store, cohort, reading);
+            reading
+        });
+        app.scratch.matched_target.insert(target);
+        app.scratch.context_stack.push(RuleContext {
+            target: ReadingSpec {
+                cohort: Some(cohort),
+                reading: Some(target),
+                subreading: Some(target),
+            },
+            ..RuleContext::default()
+        });
+        app.engine()
+            .matcher()
+            .run_single_test(cohort, TestRef::new(test), &mut 0, None, None)
+            .expect("the test runs");
+        let frame = app.scratch.context_stack.pop().expect("the frame");
+        Attached {
+            to_the_unmarked: frame.attach_to.reading == Some(attached),
+            marked: [target, attached].map(|r| app.scratch.matched_target.contains(&r)),
+        }
+    }
+    fn only_attached(
+        Attached {
+            to_the_unmarked,
+            marked,
+        }: Attached,
+    ) -> Result<(), String> {
+        if !to_the_unmarked {
+            return Err("the test attached to another reading, or to none".into());
+        }
+        if marked != [true, false] {
+            return Err(format!("the marks are {marked:?}"));
+        }
+        Ok(())
+    }
+    only_attached(attach())
+}
+
+/// Tests that fail attach to nothing. IFF then removes the target's reading,
+/// in whichever order its tests stand; with the attaching test first, vislcg3
+/// selects in the cohort attached to instead. And a careful test that fails on
+/// `<b>`'s second reading does not leave the rule attached to the first, when
+/// a template's other alternative holds or the test is negated.
+// [spec:cg3:req:robustness.attachments/test]
+#[test]
+fn failed_tests_attach_to_nothing() -> Result<(), String> {
+    fn applied() -> [String; 4] {
+        [
+            "IFF KEEPORDER (n) (1A (x)) (2 (y)) ;",
+            "IFF KEEPORDER (n) (2 (y)) (1A (x)) ;",
+            "TEMPLATE t = (1CA (x)) OR (0 (n)) ; ADD (hit) (n) (T:t) ;",
+            "ADD (hit) (n) (NEGATE 1CA (x)) ;",
+        ]
+        .map(|grammar| {
+            traced(
+                grammar,
+                "\"<a>\"\n\t\"a\" n\n\t\"a\" v\n\"<b>\"\n\t\"b\" x\n\t\"b\" z\n\"<c>\"\n\t\"c\" w\n",
+            )
+        })
+    }
+    fn acted_on_the_target(outputs: [String; 4]) -> Result<(), String> {
+        let rest = "\"<b>\"\n\t\"b\" x\n\t\"b\" z\n\"<c>\"\n\t\"c\" w\n";
+        let removed = format!("\"<a>\"\n\t\"a\" v\n;\t\"a\" n IFF:1\n{rest}");
+        let hit = format!("\"<a>\"\n\t\"a\" n hit ADD:1\n\t\"a\" v\n{rest}");
+        for (output, expected) in outputs.iter().zip([&removed, &removed, &hit, &hit]) {
+            if output != expected {
+                return Err(format!("unexpected output:\n{output}"));
+            }
+        }
+        Ok(())
+    }
+    acted_on_the_target(applied())
+}
+
 /// Run `grammar`'s rules on the last of `windows`. A window is its cohorts, a
 /// cohort its readings and a reading one tag. Returns, for each cohort, the
 /// index of the window it is in, its readings and those it lists as deleted:

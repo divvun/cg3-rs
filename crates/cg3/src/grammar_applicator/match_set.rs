@@ -1202,9 +1202,10 @@ impl<'a> Matcher<'a> {
     }
 
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-helper-fn]
-    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-helper-fn]
+    // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-helper-fn+1]
     // [spec:cg3:def:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-helper-fn]
-    // [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-helper-fn]
+    // [spec:cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-helper-fn+1]
+    // [spec:cg3:req:robustness.attachments]
     /// Core per-reading cohort matcher: child-unify snapshot/rollback, negation,
     /// the linked test, and attach-to bookkeeping.
     pub fn does_set_match_cohort_helper(
@@ -1253,10 +1254,6 @@ impl<'a> Matcher<'a> {
         if self.does_set_match_reading(reading, snumber, bypass, false)? {
             retval = true;
             if let Some(ctx) = context.as_deref_mut() {
-                if ctx.options.intersects(POS_ATTACH_TO) {
-                    // reading.matched_target = true (scratch-resident flag).
-                    self.scratch.matched_target.insert(reading);
-                }
                 ctx.matched_target = true;
             }
         }
@@ -1276,15 +1273,17 @@ impl<'a> Matcher<'a> {
         {
             let attach = ctx.options.intersects(POS_ATTACH_TO);
             retval = self.does_set_match_cohort_test_linked(cohort, set, ctx)?;
-            if attach {
-                // reading.matched_tests = retval — retval can be FALSE, so
-                // this is a real bool store (insert-or-remove), not a mark.
-                self.scratch.set_matched_tests(reading, retval);
-                if retval && let Some(f) = self.scratch.context_stack.last_mut() {
-                    f.attach_to.cohort = Some(cohort);
-                    f.attach_to.reading = None; // set by doesSetMatchCohortNormal
-                    f.attach_to.subreading = Some(reading);
-                }
+            // DIVERGENCE: the C++ also marks `reading` matched or not here, as
+            // though the rule had tested it, and clears the marks of the whole
+            // cohort first. Those marks say which of the target's readings the
+            // rule matched, and the target can be in this very cohort.
+            if attach
+                && retval
+                && let Some(f) = self.scratch.context_stack.last_mut()
+            {
+                f.attach_to.cohort = Some(cohort);
+                f.attach_to.reading = None; // set by doesSetMatchCohortNormal
+                f.attach_to.subreading = Some(reading);
             }
         }
 
@@ -1456,6 +1455,7 @@ impl<'a> Matcher<'a> {
         }
 
         let lists = self.gather_lists(cohort, context.as_deref());
+        let attached = self.get_attach_to();
 
         'outer: for slot in lists.into_iter() {
             let list = match slot {
@@ -1496,6 +1496,7 @@ impl<'a> Matcher<'a> {
                 self.backfill_attach_reading(cohort, reading, reading0);
             }
             if !retval {
+                self.put_back_attach_to(attached);
                 break 'outer;
             }
         }

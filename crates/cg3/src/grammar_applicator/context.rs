@@ -77,6 +77,16 @@ impl Matcher<'_> {
             .unwrap_or_default()
     }
 
+    // [spec:cg3:req:robustness.attachments]
+    /// Put back what was attached to before a test that turned out to fail:
+    /// part of it can have attached, such as the first readings of a careful
+    /// test, or a template's test whose landing place the caller rejects.
+    pub(super) fn put_back_attach_to(&mut self, before: ReadingSpec) {
+        if let Some(frame) = self.scratch.context_stack.last_mut() {
+            frame.attach_to = before;
+        }
+    }
+
     // [spec:cg3:def:grammar-applicator-context.cg3.grammar-applicator.get-mark-fn]
     // [spec:cg3:sem:grammar-applicator-context.cg3.grammar-applicator.get-mark-fn]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.get-mark-fn]
