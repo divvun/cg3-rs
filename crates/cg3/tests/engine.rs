@@ -1174,24 +1174,77 @@ fn traced(grammar: &str, input: &str) -> String {
     String::from_utf8(out).expect("output is UTF-8")
 }
 
-/// IFF would empty `<a>`, so it leaves `<a>` alone, and like vislcg3 it still
-/// has `<a>`'s readings queued when it acts on `<b>`: both cohorts list them.
-/// The first cohort's teardown freed them and the second's panicked. Found on
-/// lang-smj's grc-disambiguator; the expected output is vislcg3's.
-// [spec:cg3:req:robustness.shared-readings/test]
+/// A cohort whose readings a rule may not remove keeps them, and the next
+/// cohort the rule acts on loses only its own: for IFF, for a REMOVE that
+/// attaches, and for a plain REMOVE after IFF in a `WITH` block. vislcg3
+/// deletes the first cohort's readings with the next one's, or, under `WITH`
+/// here, counts them too and leaves the next cohort alone as well. The IFF is
+/// the case of lang-smj's "Riddu Riddu festiválan".
+// [spec:cg3:req:robustness.refused-readings/test]
+#[test]
+fn a_refused_cohort_keeps_its_readings() -> Result<(), String> {
+    fn applied() -> [String; 3] {
+        let two_n = "\"<a>\"\n\t\"a\" n\n\t\"a\" n s\n";
+        [
+            traced(
+                "SECTION\nIFF (n) (0 (x)) ;",
+                &format!("{two_n}\"<b>\"\n\t\"b\" n\n\t\"b\" v\n\t\"b\" q\n\t\"b\" z\n"),
+            ),
+            traced(
+                "REMOVE (n) (1A (x)) ;",
+                "\"<a>\"\n\t\"a\" n\n\t\"a\" v\n\"<b>\"\n\t\"b\" x\n\
+                 \"<c>\"\n\t\"c\" n\n\t\"c\" v\n\"<d>\"\n\t\"d\" x\n\t\"d\" v\n\t\"d\" q\n",
+            ),
+            traced(
+                "WITH (n) (1 (z)) {\nIFF (n) (0 (x)) ;\nREMOVE (_C1_ z) ;\n} ;",
+                &format!("{two_n}\"<b>\"\n\t\"b\" z\n\t\"b\" v\n\t\"b\" q\n"),
+            ),
+        ]
+    }
+    fn only_the_next_loses_its_own([iff, attached, with]: [String; 3]) -> Result<(), String> {
+        let kept = "\"<a>\"\n\t\"a\" n IFF:2 IFF:2\n\t\"a\" n s IFF:2 IFF:2\n\
+            \"<b>\"\n\t\"b\" v\n\t\"b\" q\n\t\"b\" z\n;\t\"b\" n IFF:2\n";
+        if iff != kept {
+            return Err(format!("unexpected IFF output:\n{iff}"));
+        }
+        let kept = "\"<a>\"\n\t\"a\" n\n\t\"a\" v\n\"<b>\"\n\t\"b\" x REMOVE:1\n\
+            \"<c>\"\n\t\"c\" n\n\t\"c\" v\n\"<d>\"\n\t\"d\" v\n\t\"d\" q\n;\t\"d\" x REMOVE:1\n";
+        if attached != kept {
+            return Err(format!("unexpected attaching REMOVE output:\n{attached}"));
+        }
+        let kept = "\"<a>\"\n\t\"a\" n WITH:1 IFF:2\n\t\"a\" n s IFF:2\n\
+            \"<b>\"\n\t\"b\" v\n\t\"b\" q\n;\t\"b\" z REMOVE:3\n";
+        if with != kept {
+            return Err(format!("unexpected WITH output:\n{with}"));
+        }
+        Ok(())
+    }
+    only_the_next_loses_its_own(applied())
+}
+
+/// One of `<a>`'s readings attaches to `<b>` and the other to `<c>`. REMOVE
+/// acts on `<c>` for both, so `<c>` lists `<b>`'s reading too; `<b>` then loses
+/// it when the rule runs again, and both list it. The expected output is
+/// vislcg3's.
+// [spec:cg3:req:robustness.shared-readings+1/test]
 #[test]
 fn readings_two_cohorts_list_are_freed_once() -> Result<(), String> {
+    const A: &str = "\"<a>\"\n\t\"a\" t1\n\t\"a\" t2\n\t\"a\" v\n";
+
     fn applied() -> String {
         traced(
-            "SECTION\nIFF (n) (0 (x)) ;",
-            "\"<a>\"\n\t\"a\" n\n\t\"a\" n s\n\
-             \"<b>\"\n\t\"b\" n\n\t\"b\" v\n\t\"b\" q\n\t\"b\" z\n",
+            "LIST X = t1 t2 ;\nSECTION\nREMOVE $$X (1*A $$X) ;",
+            &format!(
+                "{A}\"<b>\"\n\t\"b\" t1\n\t\"b\" z\n\
+                 \"<c>\"\n\t\"c\" t2\n\t\"c\" z\n\t\"c\" w\n"
+            ),
         )
     }
     fn as_vislcg3(output: String) -> Result<(), String> {
-        let a = ";\t\"a\" n IFF:2 IFF:2\n;\t\"a\" n s IFF:2 IFF:2\n";
-        let b = "\"<b>\"\n\t\"b\" v\n\t\"b\" q\n\t\"b\" z\n;\t\"b\" n IFF:2\n";
-        if output != format!("\"<a>\"\n{a}{b}{a}") {
+        let shared = ";\t\"b\" t1 REMOVE:3 REMOVE:3\n";
+        let b = format!("\"<b>\"\n\t\"b\" z\n{shared}");
+        let c = format!("\"<c>\"\n\t\"c\" z\n\t\"c\" w\n;\t\"c\" t2 REMOVE:3\n{shared}");
+        if output != format!("{A}{b}{c}") {
             return Err(format!("unexpected output:\n{output}"));
         }
         Ok(())
@@ -1202,7 +1255,7 @@ fn readings_two_cohorts_list_are_freed_once() -> Result<(), String> {
 /// Both of `<a>`'s N readings attach to `<b>`'s one X reading, so REMOVE and
 /// SELECT act on it twice and `<b>` lists it twice. Printing `<b>` traced, or
 /// freeing it, panicked; the expected output is vislcg3's.
-// [spec:cg3:req:robustness.shared-readings/test]
+// [spec:cg3:req:robustness.shared-readings+1/test]
 #[test]
 fn a_reading_attached_to_twice_is_freed_once() -> Result<(), String> {
     const A: &str = "\"<a>\"\n\t\"a\" n\n\t\"a\" n s\n\t\"a\" v\n";
@@ -1225,51 +1278,63 @@ fn a_reading_attached_to_twice_is_freed_once() -> Result<(), String> {
     as_vislcg3(removed_and_selected())
 }
 
-/// DELIMIT puts `<b>` in a later window than `<a>`, whose readings IFF left it
-/// listing, and `<a>`'s window is printed and freed first. `<b>` keeps copies.
-/// vislcg3 crashes here.
-// [spec:cg3:req:robustness.shared-readings/test]
+/// REMOVE lists `<b>`'s reading in `<c>`, as above, where `<c>` is in a later
+/// window: DELIMIT puts it there afterwards, or the context spans the two.
+/// `<b>`'s window is printed and freed first, so `<c>` keeps a copy. vislcg3
+/// crashes on both.
+// [spec:cg3:req:robustness.shared-readings+1/test]
 #[test]
 fn a_shared_reading_outlives_its_window() -> Result<(), String> {
-    fn applied() -> String {
-        traced(
-            "SECTION\nIFF (n) (0 (x)) ;\nDELIMIT (d) ;",
-            "\"<a>\"\n\t\"a\" n\n\t\"a\" n s\n\"<d>\"\n\t\"d\" d\n\
-             \"<b>\"\n\t\"b\" n\n\t\"b\" v\n\t\"b\" q\n\t\"b\" z\n",
-        )
+    fn split_and_spanned() -> [String; 2] {
+        let a = "\"<a>\"\n\t\"a\" t1\n\t\"a\" t2\n\t\"a\" v\n";
+        let c = "\"<c>\"\n\t\"c\" t2\n\t\"c\" z\n\t\"c\" w\n";
+        [
+            traced(
+                "LIST X = t1 t2 ;\nREMOVE $$X (1*A $$X) ;\nDELIMIT (d) ;",
+                &format!("{a}\"<b>\"\n\t\"b\" t1\n\t\"b\" z d\n{c}"),
+            ),
+            traced(
+                "DELIMITERS = \"<.>\" ;\nLIST X = t1 t2 ;\nREMOVE $$X (-1*WA $$X) ;",
+                &format!("\"<b>\"\n\t\"b\" t1\n\t\"b\" z\n\"<.>\"\n\t\".\" q\n{c}{a}"),
+            ),
+        ]
     }
-    fn b_lists_as_readings(output: String) -> Result<(), String> {
-        let b = "\"<b>\"\n\t\"b\" v\n\t\"b\" q\n\t\"b\" z\n;\t\"b\" n IFF:2\n\
-            ;\t\"a\" n IFF:2\n;\t\"a\" n s IFF:2\n";
-        if !output.ends_with(b) {
-            return Err(format!("unexpected output:\n{output}"));
+    fn c_lists_bs_reading([split, spanned]: [String; 2]) -> Result<(), String> {
+        let c = "\"<c>\"\n\t\"c\" z\n\t\"c\" w\n;\t\"c\" t2 REMOVE:2\n;\t\"b\" t1 REMOVE:2\n";
+        if !split.ends_with(c) {
+            return Err(format!("unexpected output:\n{split}"));
+        }
+        let c = "\"<c>\"\n\t\"c\" z\n\t\"c\" w\n;\t\"b\" t1 REMOVE:3\n;\t\"c\" t2 REMOVE:3\n";
+        if !spanned.contains(c) {
+            return Err(format!("unexpected spanning output:\n{spanned}"));
         }
         Ok(())
     }
-    b_lists_as_readings(applied())
+    c_lists_bs_reading(split_and_spanned())
 }
 
-/// REMOVE queues the `>>>` reading, which it may not remove, and then lists it
-/// in `<a>`. REMCOHORT, reaching back from the next window, empties the window,
-/// which frees its `>>>` and hands `<a>` over. vislcg3 crashes here.
-// [spec:cg3:req:robustness.shared-readings/test]
+/// `<b>`'s readings attach to `>>>` and then to `<a>`, so REMOVE lists the
+/// `>>>` reading in `<a>`. REMCOHORT, reaching back from the next window,
+/// empties the window, which frees its `>>>` and hands `<a>` over.
+// [spec:cg3:req:robustness.shared-readings+1/test]
 #[test]
 fn a_shared_reading_outlives_an_emptied_window() -> Result<(), String> {
     fn applied() -> String {
         traced(
-            "DELIMITERS = \"<.>\" ;\nSECTION\n\
-             REMOVE (n) (-1A (*)) ;\nREMCOHORT (z) (-1*WA (v)) ;",
-            "\"<a>\"\n\t\"a\" n\n\t\"a\" v\n\t\"a\" v x\n\
-             \"<b>\"\n\t\"b\" n\n\t\"b\" v\n\"<.>\"\n\t\".\" v\n\
+            "DELIMITERS = \"<.>\" ;\nLIST X = t1 t2 ;\n\
+             TEMPLATE t = (-1A $$X) OR (-1*A (>>>)) ;\nSECTION\n\
+             REMOVE $$X (T:t) ;\nREMCOHORT (z) (-1*WA (v)) ;",
+            "\"<a>\"\n\t\"a\" t1\n\t\"a\" v\n\t\"a\" v y\n\
+             \"<b>\"\n\t\"b\" t2\n\t\"b\" t1\n\t\"b\" v\n\"<.>\"\n\t\".\" v\n\
              \"<c>\"\n\t\"c\" z\n\"<d>\"\n\t\"d\" z\n\"<e>\"\n\t\"e\" z\n",
         )
     }
-    fn a_lists_its_begin_tag(output: String) -> Result<(), String> {
-        let a = "; \"<a>\"\n;\t\"a\" v REMOVE:3 REMCOHORT:4\n;\t>>> REMOVE:3\n";
-        if !output.starts_with(a) {
+    fn a_lists_the_begin_reading(output: String) -> Result<(), String> {
+        let a = output.split("; \"<b>\"").next().unwrap_or_default();
+        if !a.starts_with("; \"<a>\"\n") || !a.contains("\n;\t>>> REMOVE:5") {
             return Err(format!("unexpected output:\n{output}"));
         }
         Ok(())
     }
-    a_lists_its_begin_tag(applied())
+    a_lists_the_begin_reading(applied())
 }

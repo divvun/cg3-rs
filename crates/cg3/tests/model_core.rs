@@ -14,7 +14,7 @@
 // Test builders set a few fields on a `T::default()` incrementally, which reads
 // clearer here than a struct literal with a long `..Default::default()` tail.
 
-use cg3::arena::{Arena, CohortId, CtxId, ReadingId, SwId};
+use cg3::arena::{Arena, CohortId, CtxId, SwId};
 use cg3::cohort::{
     CT_ENCLOSED, CT_RELATED, CT_REMOVED, Cohort, alloc_cohort, allocate_append_reading,
     append_reading, append_reading_to, cohort_clear, cohort_dtor, detach, free_cohort, get_max,
@@ -736,39 +736,37 @@ fn reading_alloc_copy_free_clear() {
     );
 }
 
-// A reading two lists hold survives the first free whole and goes with the
-// second; a copy of it is held once.
+// A reading three lists hold, as when two contexts attach to it, stays whole
+// until the third gives it up; a copy of a held reading is held once.
 // [spec:cg3:sem:reading.cg3.free-reading-fn+1/test]
-// [spec:cg3:req:robustness.shared-readings/test]
+// [spec:cg3:req:robustness.shared-readings+1/test]
 #[test]
 fn the_last_holder_frees_a_reading() -> Result<(), String> {
-    /// The reading's `number` after each of two frees, then its copy's after one.
-    fn numbers_left() -> [Option<u32>; 3] {
+    /// The reading's `number` after each of three frees, then its copy's after
+    /// one.
+    fn numbers_left() -> [Option<u32>; 4] {
         let mut store = RuntimeStore::new();
-        let number =
-            |store: &RuntimeStore, id: ReadingId| store.readings.try_get(id.0).map(|r| r.number);
         let r = alloc_reading(&mut store, None);
         store.readings.get_mut(r.0).number = 7;
         hold_reading(&mut store, r);
+        hold_reading(&mut store, r);
         let held = Reading {
-            extra_holds: 1,
+            extra_holds: 2,
             ..Default::default()
         };
         let copy = alloc_reading_copy(&mut store, &held);
-        free_reading(&mut store, Some(r));
-        let first = number(&store, r);
-        free_reading(&mut store, Some(r));
-        let second = number(&store, r);
-        free_reading(&mut store, Some(copy));
-        [first, second, number(&store, copy)]
+        [r, r, r, copy].map(|id| {
+            free_reading(&mut store, Some(id));
+            store.readings.try_get(id.0).map(|left| left.number)
+        })
     }
-    fn freed_by_the_second(left: [Option<u32>; 3]) -> Result<(), String> {
-        if left != [Some(7), None, None] {
+    fn freed_by_the_third(left: [Option<u32>; 4]) -> Result<(), String> {
+        if left != [Some(7), Some(7), None, None] {
             return Err(format!("numbers left: {left:?}"));
         }
         Ok(())
     }
-    freed_by_the_second(numbers_left())
+    freed_by_the_third(numbers_left())
 }
 
 // Reading::rehash (tags fold skipping the mapping hash; plain vs mapped hash;

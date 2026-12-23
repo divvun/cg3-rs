@@ -318,15 +318,14 @@ pub fn free_reading(store: &mut RuntimeStore, r: Option<ReadingId>) {
     store.readings.free_slot(id.0);
 }
 
-// [spec:cg3:req:robustness.shared-readings]
+// [spec:cg3:req:robustness.shared-readings+1]
 /// Record that one more list holds the reading `id`. Every list gives its hold
 /// up with [`free_reading`]; moving a reading from one list to another passes
 /// the hold along and calls neither.
 ///
 /// The rules do put one reading in several lists: SELECT, REMOVE and IFF queue
-/// a reading once for every context that attaches to it, and REMOVE and IFF
-/// carry the readings of a cohort they had to leave alone over to the next
-/// cohort they act on.
+/// a reading once for every context that attaches to it, and act on the whole
+/// queue for the cohort attached to last, whichever cohorts its readings are of.
 pub fn hold_reading(store: &mut RuntimeStore, id: ReadingId) {
     store.readings.get_mut(id.0).extra_holds += 1;
 }

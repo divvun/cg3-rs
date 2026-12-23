@@ -38,7 +38,7 @@
 > and its entire `next` chain are recycled into the pool and the caller's pointer
 > becomes null.
 >
-> PORT DIVERGENCE (`[spec:cg3:req:robustness.shared-readings]`): a reading that
+> PORT DIVERGENCE (`[spec:cg3:req:robustness.shared-readings+1]`): a reading that
 > several lists hold counts them, and each free but the last only takes one off
 > the count. The C++ clears and pools it at the first free and ignores the rest,
 > as long as nothing has taken it out of the pool in between.

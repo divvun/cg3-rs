@@ -65,6 +65,7 @@ impl crate::grammar_applicator::Engine<'_> {
     // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+3]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
     // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+2]
+    // [spec:cg3:req:robustness.refused-readings]
     /// C++ `cohort_cb` lambda of `runRulesOnSingleWindow` — the per-cohort action
     /// invoked once after all matched readings have been through `reading_cb`.
     /// Dispatches SELECT/REMOVE finalisation, IFF, JUMP, REM/SETVARIABLE, DELIMIT,
@@ -150,6 +151,10 @@ impl crate::grammar_applicator::Engine<'_> {
                 st.readings_changed = true;
             }
             self.rr_free_all(&mut st.selected);
+            // DIVERGENCE: a reading the rule was refused is left alone, so the
+            // queue ends with the action, here and below. The C++ keeps it for
+            // the next cohort the rule acts on, and deletes the reading there.
+            self.rr_free_all(&mut st.removed);
         } else if rtype == KRemove || rtype == KIff {
             #[expect(
                 clippy::unwrap_used,
@@ -217,7 +222,7 @@ impl crate::grammar_applicator::Engine<'_> {
             if self.doc.store.cohorts.get(target.0).readings.is_empty() {
                 self.init_empty_cohort(target)?;
             }
-            self.rr_free_all(&mut st.selected);
+            self.rr_free_all(&mut st.removed);
         } else if rtype == KJump {
             let maplist = self.grammar.rule_by_number.get(rule.0).maplist;
             if let Some(to) = self.rr_first_tag_of(maplist)? {

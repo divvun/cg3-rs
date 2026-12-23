@@ -5078,4 +5078,28 @@ children (
             }
         )
     }
+
+    {
+        id refused-readings
+        title "Empty the REMOVE and IFF queue after each cohort, so a cohort whose readings a rule may not remove keeps them; vislcg3 carries them over and deletes them with the next cohort's"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:req:robustness.refused-readings])
+        }
+        log (
+            {
+                at 2026-12-23T19:45:43.983242Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-23T19:47:22.072511Z
+                author "brendan@necessary.nu"
+                kind @decision
+                text "Operator decision (2026-12-23), settling what shared-readings left open: cg3-rs is not meant to copy vislcg3's bugs, so the REMOVE and IFF queue is emptied after each cohort. A rule must leave alone the readings it was refused. On lang-smj's 5,163 test sentences this changes one grc-disambiguator result (\"Riddu Riddu festiválan\"), and none of 1,250 lang-sme sentences. Two relatives of the carry-over stay as in vislcg3 and were not decided: (1) when one cohort's readings attach to different cohorts, as with $$X, the whole queue is acted on for the cohort attached to last, so the others' readings are marked deleted without their cohorts being asked, and SELECT gives the last cohort another's reading; (2) a rule's attachment is kept from one reading of the target cohort to the next, so a reading whose tests match without attaching acts on the cohort an earlier reading attached to. Neither occurs in those 6,413 sentences."
+            }
+        )
+    }
 )

@@ -1642,7 +1642,7 @@ impl Engine<'_> {
         Ok(cohort)
     }
 
-    // [spec:cg3:req:robustness.shared-readings]
+    // [spec:cg3:req:robustness.shared-readings+1]
     /// Replace each reading `cohort` lists but shares with a cohort of another
     /// window ([`hold_reading`]) by a copy that belongs to `cohort`.
     ///
