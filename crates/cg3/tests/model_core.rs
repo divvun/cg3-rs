@@ -14,7 +14,7 @@
 // Test builders set a few fields on a `T::default()` incrementally, which reads
 // clearer here than a struct literal with a long `..Default::default()` tail.
 
-use cg3::arena::{Arena, CohortId, CtxId, SwId};
+use cg3::arena::{Arena, CohortId, CtxId, ReadingId, SwId};
 use cg3::cohort::{
     CT_ENCLOSED, CT_RELATED, CT_REMOVED, Cohort, alloc_cohort, allocate_append_reading,
     append_reading, append_reading_to, cohort_clear, cohort_dtor, detach, free_cohort, get_max,
@@ -31,8 +31,8 @@ use cg3::grammar::{Grammar, GrammarCore, GrammarDraft, TagSpace};
 use cg3::inlines::{NUMERIC_MAX, NUMERIC_MIN, hash_value, hash_value_str};
 use cg3::math_parser::MathErrorKind;
 use cg3::reading::{
-    Reading, ReadingList, alloc_reading, alloc_reading_copy, free_reading, reading_clear,
-    reading_copy, reading_rehash,
+    Reading, ReadingList, alloc_reading, alloc_reading_copy, free_reading, hold_reading,
+    reading_clear, reading_copy, reading_rehash,
 };
 use cg3::rule::{
     FLAGS_EXCLS, RF_AFTER, RF_ALLOWLOOP, RF_BEFORE, RF_NEAREST, Rule, init_flag_excls,
@@ -648,7 +648,7 @@ fn cohort_set_multi_and_children_iterators() {
 // matched_* cleared, deep clone), Reading::clear (full reset + next chain
 // freed), Reading::allocateReading (thin alloc_reading(Cohort*) wrapper).
 // [spec:cg3:sem:reading.cg3.alloc-reading-fn/test]
-// [spec:cg3:sem:reading.cg3.free-reading-fn/test]
+// [spec:cg3:sem:reading.cg3.free-reading-fn+1/test]
 // [spec:cg3:sem:reading.cg3.reading.reading-fn/test]
 // [spec:cg3:sem:reading.cg3.reading.clear-fn/test]
 // [spec:cg3:sem:reading.cg3.reading.allocate-reading-fn/test]
@@ -734,6 +734,41 @@ fn reading_alloc_copy_free_clear() {
         store.readings.try_get(tail.0).is_none(),
         "chain freed recursively"
     );
+}
+
+// A reading two lists hold survives the first free whole and goes with the
+// second; a copy of it is held once.
+// [spec:cg3:sem:reading.cg3.free-reading-fn+1/test]
+// [spec:cg3:req:robustness.shared-readings/test]
+#[test]
+fn the_last_holder_frees_a_reading() -> Result<(), String> {
+    /// The reading's `number` after each of two frees, then its copy's after one.
+    fn numbers_left() -> [Option<u32>; 3] {
+        let mut store = RuntimeStore::new();
+        let number =
+            |store: &RuntimeStore, id: ReadingId| store.readings.try_get(id.0).map(|r| r.number);
+        let r = alloc_reading(&mut store, None);
+        store.readings.get_mut(r.0).number = 7;
+        hold_reading(&mut store, r);
+        let held = Reading {
+            extra_holds: 1,
+            ..Default::default()
+        };
+        let copy = alloc_reading_copy(&mut store, &held);
+        free_reading(&mut store, Some(r));
+        let first = number(&store, r);
+        free_reading(&mut store, Some(r));
+        let second = number(&store, r);
+        free_reading(&mut store, Some(copy));
+        [first, second, number(&store, copy)]
+    }
+    fn freed_by_the_second(left: [Option<u32>; 3]) -> Result<(), String> {
+        if left != [Some(7), None, None] {
+            return Err(format!("numbers left: {left:?}"));
+        }
+        Ok(())
+    }
+    freed_by_the_second(numbers_left())
 }
 
 // Reading::rehash (tags fold skipping the mapping hash; plain vs mapped hash;

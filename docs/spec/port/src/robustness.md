@@ -105,6 +105,21 @@ process. Having written a file does not make it trusted when it is read back.
 > from one window indexes another. A cohort or window an earlier action
 > removed MUST NOT be dereferenced afterwards.
 
+> [spec:cg3:req:robustness.shared-readings]
+> A reading that more than one reading list holds MUST stay whole until the
+> last of them gives it up, and MUST be freed once. The rules put one reading in
+> several lists: SELECT, REMOVE and IFF queue a reading once for every context
+> that attaches to it, and a REMOVE or IFF that may not empty a cohort leaves
+> what it queued for the next cohort the same rule acts on, which then lists the
+> first cohort's readings as removed beside its own. The output MUST be what
+> vislcg3 gives while such a reading is intact in its memory. vislcg3 clears and
+> pools the reading at its first free, and its pool ignores a second free of a
+> reading it still holds; a cohort that outlives the first free, because DELIMIT
+> put it in a later window, reads and frees whatever the memory holds by then.
+> So a reading MUST only be shared between cohorts of one window, which are
+> freed together, and a cohort that lists a reading of a cohort in another
+> window MUST be given its own copy.
+
 > [spec:cg3:req:robustness.enclosures]
 > `PARENTHESES` bookkeeping MUST stay consistent when rules remove, ignore or
 > merge cohorts beside or inside an enclosure: an enclosure count never goes

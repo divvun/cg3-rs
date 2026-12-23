@@ -1152,3 +1152,124 @@ fn bag_of_tags_belongs_to_no_cohort() {
         assert_eq!(line, 2, "{tag}: the error names the rule's line");
     }
 }
+
+/// The traced output of `grammar` applied to the CG text `input`.
+fn traced(grammar: &str, input: &str) -> String {
+    use cg3::grammar_applicator::GrammarApplicator;
+    use cg3::textual_parser::TextualParser;
+
+    let mut parser = TextualParser::new(cg3::grammar::GrammarCore::default(), false);
+    parser
+        .parse_grammar_named(grammar.as_bytes(), "shared-readings.cg3")
+        .expect("grammar parses");
+    let core = parser.grammar.finish().expect("reindex");
+    let mut app = GrammarApplicator::from_core(std::sync::Arc::new(core)).expect("applicator");
+    app.cfg.trace = true;
+    let mut out: Vec<u8> = Vec::new();
+    app.run_grammar_on_text(
+        &mut std::io::Cursor::new(input.as_bytes().to_vec()),
+        &mut out,
+    )
+    .expect("the run completes");
+    String::from_utf8(out).expect("output is UTF-8")
+}
+
+/// IFF would empty `<a>`, so it leaves `<a>` alone, and like vislcg3 it still
+/// has `<a>`'s readings queued when it acts on `<b>`: both cohorts list them.
+/// The first cohort's teardown freed them and the second's panicked. Found on
+/// lang-smj's grc-disambiguator; the expected output is vislcg3's.
+// [spec:cg3:req:robustness.shared-readings/test]
+#[test]
+fn readings_two_cohorts_list_are_freed_once() -> Result<(), String> {
+    fn applied() -> String {
+        traced(
+            "SECTION\nIFF (n) (0 (x)) ;",
+            "\"<a>\"\n\t\"a\" n\n\t\"a\" n s\n\
+             \"<b>\"\n\t\"b\" n\n\t\"b\" v\n\t\"b\" q\n\t\"b\" z\n",
+        )
+    }
+    fn as_vislcg3(output: String) -> Result<(), String> {
+        let a = ";\t\"a\" n IFF:2 IFF:2\n;\t\"a\" n s IFF:2 IFF:2\n";
+        let b = "\"<b>\"\n\t\"b\" v\n\t\"b\" q\n\t\"b\" z\n;\t\"b\" n IFF:2\n";
+        if output != format!("\"<a>\"\n{a}{b}{a}") {
+            return Err(format!("unexpected output:\n{output}"));
+        }
+        Ok(())
+    }
+    as_vislcg3(applied())
+}
+
+/// Both of `<a>`'s N readings attach to `<b>`'s one X reading, so REMOVE and
+/// SELECT act on it twice and `<b>` lists it twice. Printing `<b>` traced, or
+/// freeing it, panicked; the expected output is vislcg3's.
+// [spec:cg3:req:robustness.shared-readings/test]
+#[test]
+fn a_reading_attached_to_twice_is_freed_once() -> Result<(), String> {
+    const A: &str = "\"<a>\"\n\t\"a\" n\n\t\"a\" n s\n\t\"a\" v\n";
+
+    fn removed_and_selected() -> [String; 2] {
+        let input = format!("{A}\"<b>\"\n\t\"b\" x\n\t\"b\" v\n\t\"b\" q\n");
+        ["REMOVE (n) (1A (x)) ;", "SELECT (n) (1A (x)) ;"].map(|rule| traced(rule, &input))
+    }
+    fn as_vislcg3([remove, select]: [String; 2]) -> Result<(), String> {
+        let b = "\"<b>\"\n\t\"b\" v\n\t\"b\" q\n;\t\"b\" x REMOVE:1 REMOVE:1\n";
+        if remove != format!("{A}{b}") {
+            return Err(format!("unexpected REMOVE output:\n{remove}"));
+        }
+        let b = "\"<b>\"\n\t\"b\" x SELECT:1\n;\t\"b\" v SELECT:1\n;\t\"b\" q SELECT:1\n";
+        if select != format!("{A}{b}") {
+            return Err(format!("unexpected SELECT output:\n{select}"));
+        }
+        Ok(())
+    }
+    as_vislcg3(removed_and_selected())
+}
+
+/// DELIMIT puts `<b>` in a later window than `<a>`, whose readings IFF left it
+/// listing, and `<a>`'s window is printed and freed first. `<b>` keeps copies.
+/// vislcg3 crashes here.
+// [spec:cg3:req:robustness.shared-readings/test]
+#[test]
+fn a_shared_reading_outlives_its_window() -> Result<(), String> {
+    fn applied() -> String {
+        traced(
+            "SECTION\nIFF (n) (0 (x)) ;\nDELIMIT (d) ;",
+            "\"<a>\"\n\t\"a\" n\n\t\"a\" n s\n\"<d>\"\n\t\"d\" d\n\
+             \"<b>\"\n\t\"b\" n\n\t\"b\" v\n\t\"b\" q\n\t\"b\" z\n",
+        )
+    }
+    fn b_lists_as_readings(output: String) -> Result<(), String> {
+        let b = "\"<b>\"\n\t\"b\" v\n\t\"b\" q\n\t\"b\" z\n;\t\"b\" n IFF:2\n\
+            ;\t\"a\" n IFF:2\n;\t\"a\" n s IFF:2\n";
+        if !output.ends_with(b) {
+            return Err(format!("unexpected output:\n{output}"));
+        }
+        Ok(())
+    }
+    b_lists_as_readings(applied())
+}
+
+/// REMOVE queues the `>>>` reading, which it may not remove, and then lists it
+/// in `<a>`. REMCOHORT, reaching back from the next window, empties the window,
+/// which frees its `>>>` and hands `<a>` over. vislcg3 crashes here.
+// [spec:cg3:req:robustness.shared-readings/test]
+#[test]
+fn a_shared_reading_outlives_an_emptied_window() -> Result<(), String> {
+    fn applied() -> String {
+        traced(
+            "DELIMITERS = \"<.>\" ;\nSECTION\n\
+             REMOVE (n) (-1A (*)) ;\nREMCOHORT (z) (-1*WA (v)) ;",
+            "\"<a>\"\n\t\"a\" n\n\t\"a\" v\n\t\"a\" v x\n\
+             \"<b>\"\n\t\"b\" n\n\t\"b\" v\n\"<.>\"\n\t\".\" v\n\
+             \"<c>\"\n\t\"c\" z\n\"<d>\"\n\t\"d\" z\n\"<e>\"\n\t\"e\" z\n",
+        )
+    }
+    fn a_lists_its_begin_tag(output: String) -> Result<(), String> {
+        let a = "; \"<a>\"\n;\t\"a\" v REMOVE:3 REMCOHORT:4\n;\t>>> REMOVE:3\n";
+        if !output.starts_with(a) {
+            return Err(format!("unexpected output:\n{output}"));
+        }
+        Ok(())
+    }
+    a_lists_its_begin_tag(applied())
+}

@@ -5054,4 +5054,28 @@ children (
             }
         )
     }
+
+    {
+        id shared-readings
+        title "Free a reading that several reading lists hold once, when the last gives it up, and share one only inside a window: IFF, REMOVE and SELECT list readings twice, and freeing the second panicked on ordinary Lule Sámi text"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:req:robustness.shared-readings] [spec:cg3:sem:reading.cg3.free-reading-fn])
+        }
+        log (
+            {
+                at 2026-12-23T17:33:40.256642Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-23T18:12:37.30242Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "Finding, 2026-12-23: the panic is arena.rs's stale-id check in free_reading, reached because REMOVE, IFF and SELECT can put one reading in two reading lists. v1.7.0 GrammarApplicator_runRules.cpp empties `removed` only before each rule (line 2898), so what IFF or REMOVE may not remove from one cohort is still queued for the next cohort; and each context that attaches to a reading queues it again. vislcg3's pool::put ignores a reading it already holds, so its second free is harmless until the slot is taken again; with DELIMIT between the two cohorts, vislcg3 v1.7.0 --trace crashes (SIGSEGV) on ten lines of input. The port's output follows vislcg3, carried-over readings included. Not decided: whether to diverge and clear the queue per cohort. vislcg3 marks the carried-over readings deleted, so the first cohort loses every reading although IFF had to leave it alone (\"<Riddu>\" in lang-smj's grc-disambiguator); over 5,163 Lule Sámi test sentences that is the one sentence it changes."
+            }
+        )
+    }
 )

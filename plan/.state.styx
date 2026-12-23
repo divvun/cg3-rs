@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-16T19:17:40.885117Z
+last_sync_at 2026-12-23T18:40:48.453843Z
 
 rule_versions (
     {id cg3:def:grammar-applicator-match-set.memo-key, version 0}
@@ -95,6 +95,7 @@ rule_versions (
     {id cg3:req:robustness.no-input-panics, version 1}
     {id cg3:req:robustness.panic-sites-justified, version 0}
     {id cg3:req:robustness.reserved-keys, version 0}
+    {id cg3:req:robustness.shared-readings, version 0}
     {id cg3:req:robustness.stream-invalid-utf8, version 0}
     {id cg3:req:robustness.stream-text, version 0}
     {id cg3:req:robustness.terminates, version 0}
@@ -180,6 +181,7 @@ rule_versions (
     {id cg3:sem:jsonl-applicator.cg3.jsonl-applicator.run-grammar-on-text-fn, version 2}
     {id cg3:sem:jsonl-applicator.cg3.write-json-line-fn, version 0}
     {id cg3:sem:main.main-fn, version 3}
+    {id cg3:sem:reading.cg3.free-reading-fn, version 1}
     {id cg3:sem:relabeller.cg3.relabeller.relabel-fn, version 1}
     {id cg3:sem:relabeller.cg3.trie-copy-fn, version 0}
     {id cg3:sem:scoped-stack.cg3.scoped-stack.proxy.operator-fn, version 0}
@@ -248,6 +250,7 @@ derived_priorities (
     {id runtime-perf.rule-scratch-flat, priority 1, derived_at 2026-12-16T14:01:00.634787Z}
     {id runtime-perf.tag-borrow, priority 1, derived_at 2026-12-16T14:01:00.634787Z}
     {id runtime-perf.trie-hash-order, priority 1, derived_at 2026-12-16T14:01:00.634787Z}
+    {id shared-readings, priority 0, derived_at 2026-12-23T18:40:48.453843Z}
     {id subreading-possible-sets, priority 0, derived_at 2026-12-16T18:19:50.861488Z}
     {id swift-package.build, priority 2, derived_at 2026-12-03T09:53:08.469356Z}
     {id swift-package.compile, priority 2, derived_at 2026-12-03T09:53:08.469356Z}
@@ -924,6 +927,16 @@ impl_evidence (
         {id cg3:sem:grammar-applicator.cg3.grammar-applicator.run-rules-on-single-window-fn, version 3}
         {id cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn, version 2}
     )}
+    {id shared-readings, covered_rules (
+        cg3:req:robustness.shared-readings
+        cg3:sem:reading.cg3.free-reading-fn
+    ), covered_claims (
+        {impl_name target-impl, rule cg3:req:robustness.shared-readings}
+        {impl_name target-impl, rule cg3:sem:reading.cg3.free-reading-fn}
+    ), rule_versions_seen (
+        {id cg3:req:robustness.shared-readings, version 0}
+        {id cg3:sem:reading.cg3.free-reading-fn, version 1}
+    )}
     {id subreading-possible-sets, covered_rules (
         cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn
         cg3:sem:grammar-applicator.cg3.grammar-applicator.does-set-match-cohort-normal-fn
@@ -1214,14 +1227,14 @@ impl_evidence (
     ), covered_claims (
         {impl_name target-impl, rule cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn}
     ), rule_versions_seen (
-        {id cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn, version 3}
+        {id cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-rules-on-single-window-fn, version 4}
     )}
     {id upstream-1-7-0.remcohort-loop.pin, covered_rules (
         cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn
     ), covered_claims (
         {impl_name target-impl, rule cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn}
     ), rule_versions_seen (
-        {id cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn, version 2}
+        {id cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn, version 3}
     )}
     {id version-banner-build-provenance.impl, covered_rules (
         cg3:req:tools.build-provenance

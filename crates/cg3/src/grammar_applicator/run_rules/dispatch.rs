@@ -114,16 +114,16 @@ impl crate::grammar_applicator::Engine<'_> {
                     }
                     if si < st.selected.len() && rd_orig == st.selected[si] {
                         si += 1;
+                        // `selected` has a hold of its own on it.
+                        crate::reading::free_reading(&mut self.doc.store, Some(rd_orig));
                     } else {
                         self.doc.store.readings.get_mut(rd_orig.0).deleted = true;
                         drop.push(rd_orig);
                     }
                 }
                 // target->readings.swap(selected)
-                {
-                    let sel = st.selected.clone();
-                    self.doc.store.cohorts.get_mut(target.0).readings = sel;
-                }
+                self.doc.store.cohorts.get_mut(target.0).readings =
+                    std::mem::take(&mut st.selected);
                 if rflags.intersects(RF_DELAYED) {
                     self.doc
                         .store
@@ -146,9 +146,10 @@ impl crate::grammar_applicator::Engine<'_> {
                         .deleted
                         .extend(drop.iter().copied());
                 }
+                self.own_readings_from_other_windows(target);
                 st.readings_changed = true;
             }
-            st.selected.clear();
+            self.rr_free_all(&mut st.selected);
         } else if rtype == KRemove || rtype == KIff {
             #[expect(
                 clippy::unwrap_used,
@@ -201,18 +202,22 @@ impl crate::grammar_applicator::Engine<'_> {
                     }
                     st.removed.pop();
                 }
-                self.doc
+                // The list they went to took over `removed`'s holds on them.
+                let mut gone = self
+                    .doc
                     .store
                     .cohorts
                     .get_mut(target.0)
                     .readings
-                    .truncate(oz);
+                    .split_off(oz);
+                self.rr_free_all(&mut gone);
+                self.own_readings_from_other_windows(target);
                 st.readings_changed = true;
             }
             if self.doc.store.cohorts.get(target.0).readings.is_empty() {
                 self.init_empty_cohort(target)?;
             }
-            st.selected.clear();
+            self.rr_free_all(&mut st.selected);
         } else if rtype == KJump {
             let maplist = self.grammar.rule_by_number.get(rule.0).maplist;
             if let Some(to) = self.rr_first_tag_of(maplist)? {
@@ -496,6 +501,7 @@ impl crate::grammar_applicator::Engine<'_> {
 
         if rtype == KSelect || (rtype == KIff && self.apply_to_matched_tests()) {
             let r = self.rr_apply_to_reading(rule)?;
+            crate::reading::hold_reading(&mut self.doc.store, r);
             st.selected.push(r);
         } else if rtype == KRemove || rtype == KIff {
             self.rr_remove_reading(st, rtype, rflags, rnumber, rsub_reading)?;
@@ -570,6 +576,7 @@ impl crate::grammar_applicator::Engine<'_> {
         } else {
             self.trace(rnumber, rsub_reading);
             let r = self.rr_apply_to_reading(st.rule)?;
+            crate::reading::hold_reading(&mut self.doc.store, r);
             st.removed.push(r);
         }
         Ok(())

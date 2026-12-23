@@ -71,7 +71,13 @@ pub(crate) struct RRState {
     pub(crate) rule: RuleId,
     /// The re-seatable outer cursor value (`*iter_rules`).
     pub(crate) iter_val: u32,
+    /// The readings REMOVE and IFF have queued, each held ([`hold_reading`]).
+    /// The C++ empties this only before each rule, so what one cohort's action
+    /// left queued is still here for the next cohort's.
+    ///
+    /// [`hold_reading`]: crate::reading::hold_reading
     pub(crate) removed: ReadingList,
+    /// The readings SELECT and IFF have queued, each held.
     pub(crate) selected: ReadingList,
     pub(crate) readings_changed: bool,
     pub(crate) should_repeat: bool,
