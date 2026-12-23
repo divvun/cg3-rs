@@ -89,11 +89,6 @@ pub struct Reading {
     // ToDo (C++): Remove for real ordered mode
     pub tags_string: String,
     pub tags_string_hash: u32,
-
-    /// How many reading lists hold this reading beyond the first. A copy of a
-    /// reading starts at zero. [`hold_reading`] adds one, and [`free_reading`]
-    /// takes one away before it will free the reading.
-    pub extra_holds: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -148,7 +143,6 @@ fn copy_ctor_fields(r: &Reading) -> Reading {
         tags_numerical: r.tags_numerical.clone(),
         tags_string: r.tags_string.clone(),
         tags_string_hash: r.tags_string_hash,
-        extra_holds: 0,
     }
 }
 
@@ -185,7 +179,6 @@ pub(crate) fn clone_verbatim(r: &Reading) -> Reading {
         tags_numerical: r.tags_numerical.clone(),
         tags_string: r.tags_string.clone(),
         tags_string_hash: r.tags_string_hash,
-        extra_holds: 0,
     }
 }
 
@@ -292,7 +285,7 @@ pub fn reverse(store: &mut RuntimeStore, head: ReadingId) -> ReadingId {
 }
 
 // [spec:cg3:def:reading.cg3.free-reading-fn]
-// [spec:cg3:sem:reading.cg3.free-reading-fn+1]
+// [spec:cg3:sem:reading.cg3.free-reading-fn+2]
 /// C++ `void free_reading(Reading*& r)`.
 ///
 /// Returns the reading (and its whole `next` chain) to the pool. If `r` is
@@ -302,32 +295,10 @@ pub fn reverse(store: &mut RuntimeStore, head: ReadingId) -> ReadingId {
 /// Children are freed before the parent (matching the C++ `clear()`-then-
 /// `put()` order). (The C++ `Reading*&` caller-handle null-out is ownership by
 /// value here — wave 4.)
-///
-/// DIVERGENCE: a reading that more than one list holds ([`hold_reading`]) is
-/// freed by the last of them, and the frees before it only give up a hold. The
-/// C++ clears and pools it at the first, and `pool::put` ignores the later ones
-/// if nothing has taken the reading out of the pool since.
 pub fn free_reading(store: &mut RuntimeStore, r: Option<ReadingId>) {
     let Some(id) = r else { return };
-    let reading = store.readings.get_mut(id.0);
-    if reading.extra_holds > 0 {
-        reading.extra_holds -= 1;
-        return;
-    }
     reading_clear(store, id);
     store.readings.free_slot(id.0);
-}
-
-// [spec:cg3:req:robustness.shared-readings+1]
-/// Record that one more list holds the reading `id`. Every list gives its hold
-/// up with [`free_reading`]; moving a reading from one list to another passes
-/// the hold along and calls neither.
-///
-/// The rules do put one reading in several lists: SELECT, REMOVE and IFF queue
-/// a reading once for every context that attaches to it, and act on the whole
-/// queue for the cohort attached to last, whichever cohorts its readings are of.
-pub fn hold_reading(store: &mut RuntimeStore, id: ReadingId) {
-    store.readings.get_mut(id.0).extra_holds += 1;
 }
 
 // [spec:cg3:def:reading.cg3.reading.clear-fn]
@@ -381,7 +352,7 @@ pub fn reading_clear(store: &mut RuntimeStore, id: ReadingId) {
 }
 
 // [spec:cg3:def:reading.cg3.free-reading-fn]
-// [spec:cg3:sem:reading.cg3.free-reading-fn+1]
+// [spec:cg3:sem:reading.cg3.free-reading-fn+2]
 // [spec:cg3:req:robustness.depth-bounded]
 /// `free_reading(next)` of [`reading_clear`]: returns `head` and every reading
 /// after it in its chain to the pool. The C++ recurses down the chain through

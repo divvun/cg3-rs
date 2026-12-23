@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-23T19:56:52.941779Z
+last_sync_at 2026-12-23T21:18:30.471301Z
 
 rule_versions (
     {id cg3:def:grammar-applicator-match-set.memo-key, version 0}
@@ -78,6 +78,7 @@ rule_versions (
     {id cg3:req:python.write, version 0}
     {id cg3:req:python.write-parity, version 0}
     {id cg3:req:robustness.accepted-grammars-run, version 0}
+    {id cg3:req:robustness.affected-cohorts, version 0}
     {id cg3:req:robustness.allocation-bounded, version 0}
     {id cg3:req:robustness.binary-grammar-validated, version 0}
     {id cg3:req:robustness.binary-stream-validated, version 0}
@@ -96,7 +97,7 @@ rule_versions (
     {id cg3:req:robustness.panic-sites-justified, version 0}
     {id cg3:req:robustness.refused-readings, version 0}
     {id cg3:req:robustness.reserved-keys, version 0}
-    {id cg3:req:robustness.shared-readings, version 1}
+    {id cg3:req:robustness.shared-readings, version 2}
     {id cg3:req:robustness.stream-invalid-utf8, version 0}
     {id cg3:req:robustness.stream-text, version 0}
     {id cg3:req:robustness.terminates, version 0}
@@ -182,7 +183,7 @@ rule_versions (
     {id cg3:sem:jsonl-applicator.cg3.jsonl-applicator.run-grammar-on-text-fn, version 2}
     {id cg3:sem:jsonl-applicator.cg3.write-json-line-fn, version 0}
     {id cg3:sem:main.main-fn, version 3}
-    {id cg3:sem:reading.cg3.free-reading-fn, version 1}
+    {id cg3:sem:reading.cg3.free-reading-fn, version 2}
     {id cg3:sem:relabeller.cg3.relabeller.relabel-fn, version 1}
     {id cg3:sem:relabeller.cg3.trie-copy-fn, version 0}
     {id cg3:sem:scoped-stack.cg3.scoped-stack.proxy.operator-fn, version 0}
@@ -192,6 +193,7 @@ rule_versions (
 )
 
 derived_priorities (
+    {id affected-cohorts, priority 0, derived_at 2026-12-23T21:12:57.939088Z}
     {id all-tools-version-banner.impl, priority 3, derived_at 2026-08-14T10:13:48.791798Z}
     {id all-tools-version-banner.port-spec, priority 3, derived_at 2026-08-14T10:13:48.791798Z}
     {id all-tools-version-banner.spec, priority 2, derived_at 2026-08-14T10:13:48.791798Z}
@@ -448,6 +450,13 @@ assertions (
 )
 
 impl_evidence (
+    {id affected-cohorts, covered_rules (
+        cg3:req:robustness.affected-cohorts
+    ), covered_claims (
+        {impl_name target-impl, rule cg3:req:robustness.affected-cohorts}
+    ), rule_versions_seen (
+        {id cg3:req:robustness.affected-cohorts, version 0}
+    )}
     {id all-tools-version-banner.impl, covered_rules (
         cg3:sem:cg-comp.end-program-fn
         cg3:sem:cg-proc.end-program-fn
@@ -943,8 +952,8 @@ impl_evidence (
         {impl_name target-impl, rule cg3:req:robustness.shared-readings}
         {impl_name target-impl, rule cg3:sem:reading.cg3.free-reading-fn}
     ), rule_versions_seen (
-        {id cg3:req:robustness.shared-readings, version 1}
-        {id cg3:sem:reading.cg3.free-reading-fn, version 1}
+        {id cg3:req:robustness.shared-readings, version 2}
+        {id cg3:sem:reading.cg3.free-reading-fn, version 2}
     )}
     {id subreading-possible-sets, covered_rules (
         cg3:sem:grammar-applicator-match-set.cg3.grammar-applicator.does-set-match-cohort-normal-fn

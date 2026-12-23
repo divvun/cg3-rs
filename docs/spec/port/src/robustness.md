@@ -117,19 +117,41 @@ process. Having written a file does not make it trusted when it is read back.
 > the cohort the rule had to leave alone is printed without a reading. They also
 > count against the next cohort, which can keep a reading the rule removes.
 
-> [spec:cg3:req:robustness.shared-readings+1]
-> A reading that more than one reading list holds MUST stay whole until the
-> last of them gives it up, and MUST be freed once. The rules put one reading in
-> several lists: SELECT, REMOVE and IFF queue a reading once for every context
-> that attaches to it, and act on the whole queue for the cohort attached to
-> last, which can then list one reading twice, or a reading of another cohort.
-> The output MUST be what vislcg3 gives while such a reading is intact in its
-> memory. vislcg3 clears and pools the reading at its first free, and its pool
-> ignores a second free of a reading it still holds; a cohort that outlives the
-> first free, because DELIMIT put it in a later window, reads and frees whatever
-> the memory holds by then. So a reading MUST only be shared between cohorts of
-> one window, which are freed together, and a cohort that lists a reading of a
-> cohort in another window MUST be given its own copy.
+> [spec:cg3:req:robustness.affected-cohorts]
+> The readings of one target cohort can attach to different cohorts, as with a
+> `$$` set. SELECT, REMOVE and IFF MUST act on each cohort they matched a
+> reading in by itself, as they would on the target's: SELECT keeps the readings
+> matched there and removes the others; REMOVE removes the matched ones, unless
+> that would leave that cohort without a reading; IFF selects in a cohort where
+> its tests held for a reading, and removes in the others. A reading that
+> several readings attach to counts once, and one that is already deleted,
+> delayed or ignored is not the cohort's to select or remove. SELECT keeps the
+> PROTECTed readings of the target's cohort, but MUST NOT act on that cohort for
+> their sake when the readings it matched are all elsewhere.
+>
+> This is what the CG-3 manual describes: a rule with a `$$` set would
+> "logically be the same as" one rule for each of its tags, and runs "once per
+> reading"; and REMOVE and IFF "cannot remove the last reading of a cohort".
+>
+> PORT DIVERGENCE (operator decision, plan node `affected-cohorts`): vislcg3
+> acts once, on the cohort of the reading matched last, with the readings
+> matched in all of them, PROTECTed ones included. SELECT gives that cohort the
+> other cohorts' readings in place of its own, and REMOVE deletes the others'
+> readings without asking whether they are the last. vislcg3 also counts a
+> reading once for each that attaches to it.
+>
+> Whether the rule acts at all is decided as in vislcg3: SELECT, and REMOVE
+> that may not empty a cohort, do nothing when they match every reading of the
+> target's cohort, wherever those attach. So is what PROTECT does in other
+> cases: a SELECT that matches nothing in a cohort with a PROTECTed reading
+> selects that one, as upstream's T_Protect has it, and an attaching rule can
+> remove a PROTECTed reading.
+
+> [spec:cg3:req:robustness.shared-readings+2]
+> A reading MUST be in one reading list, once. A cohort frees the readings in
+> its lists, and windows are freed one at a time, so a second list would hold a
+> reading that is gone. vislcg3 does list readings twice, which its memory pool
+> hides until the cohorts are in different windows, where it crashes.
 
 > [spec:cg3:req:robustness.enclosures]
 > `PARENTHESES` bookkeeping MUST stay consistent when rules remove, ignore or

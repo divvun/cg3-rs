@@ -515,7 +515,7 @@ fn binary_stream_with_subreadings(subs: u16) -> Vec<u8> {
 // printed and freed.
 // [spec:cg3:req:robustness.depth-bounded/test]
 // [spec:cg3:sem:reading.cg3.reading.rehash-fn/test]
-// [spec:cg3:sem:reading.cg3.free-reading-fn+1/test]
+// [spec:cg3:sem:reading.cg3.free-reading-fn+2/test]
 #[test]
 fn deep_subreading_chain_in_binary_stream() {
     let subs = 30_000;

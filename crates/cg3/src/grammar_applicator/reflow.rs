@@ -1632,76 +1632,7 @@ impl Engine<'_> {
         }
         self.doc.stream.rebuild_cohort_links(&mut self.doc.store);
 
-        for sw in [current, nwin] {
-            let cohorts = self.doc.store.single_windows.get(sw.0).all_cohorts.clone();
-            for c in cohorts {
-                self.own_readings_from_other_windows(c);
-            }
-        }
-
         Ok(cohort)
-    }
-
-    // [spec:cg3:req:robustness.shared-readings+1]
-    /// Replace each reading `cohort` lists but shares with a cohort of another
-    /// window ([`hold_reading`]) by a copy that belongs to `cohort`.
-    ///
-    /// Windows are freed one at a time, and a reading refers to the cohort it
-    /// was made for, so a reading may only be shared inside one window. An
-    /// action that lists another cohort's reading calls this on the cohort it
-    /// listed it in, and one that moves cohorts to another window on each
-    /// cohort of the windows it splits or empties.
-    ///
-    /// [`hold_reading`]: crate::reading::hold_reading
-    pub(crate) fn own_readings_from_other_windows(&mut self, cohort: CohortId) {
-        let store = &self.doc.store;
-        let c = store.cohorts.get(cohort.0);
-        let shared: Vec<(ReadingId, CohortId)> = [&c.readings, &c.deleted, &c.delayed, &c.ignored]
-            .into_iter()
-            .flatten()
-            .filter_map(|&r| {
-                let owner = store.readings.get(r.0).parent?;
-                let elsewhere = owner != cohort && store.cohorts.get(owner.0).parent != c.parent;
-                elsewhere.then_some((r, owner))
-            })
-            .collect();
-        for (r, owner) in shared {
-            let copy = self.copy_reading_to(r, owner, cohort);
-            let c = self.doc.store.cohorts.get_mut(cohort.0);
-            for list in [
-                &mut c.readings,
-                &mut c.deleted,
-                &mut c.delayed,
-                &mut c.ignored,
-            ] {
-                if let Some(at) = list.iter().position(|&listed| listed == r) {
-                    list[at] = copy;
-                    break;
-                }
-            }
-            free_reading(&mut self.doc.store, Some(r));
-        }
-    }
-
-    /// A copy of `owner`'s reading `r` for `cohort`. It leaves out the tag of
-    /// `owner`'s wordform, which printing `r` leaves out too.
-    fn copy_reading_to(&mut self, r: ReadingId, owner: CohortId, cohort: CohortId) -> ReadingId {
-        let wordform = self
-            .doc
-            .store
-            .cohorts
-            .get(owner.0)
-            .wordform
-            .map(|t| self.grammar.single_tags_list[t.0].hash.get());
-        let from = clone_reading_value(self.doc.store.readings.get(r.0));
-        let copy = alloc_reading_copy(&mut self.doc.store, &from);
-        self.doc.store.readings.get_mut(copy.0).number = from.number;
-        for id in crate::reading::sub_reading_chain(&self.doc.store.readings, copy) {
-            let reading = self.doc.store.readings.get_mut(id.0);
-            reading.parent = Some(cohort);
-            reading.tags_list.retain(|&t| Some(t) != wordform);
-        }
-        copy
     }
 }
 

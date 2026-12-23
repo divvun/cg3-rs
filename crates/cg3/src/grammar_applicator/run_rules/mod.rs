@@ -18,7 +18,7 @@
 //! calls the sibling engine methods (matchSet / runContextualTest / reflow /
 //! context / core) by their C++-matching signatures — none of which exist yet.
 
-use crate::arena::{RuleId, SwId};
+use crate::arena::{CohortId, ReadingId, RuleId, SwId};
 use crate::interval_vector::Uint32IntervalVector;
 use crate::reading::ReadingList;
 use crate::strings::Keywords::*;
@@ -71,13 +71,9 @@ pub(crate) struct RRState {
     pub(crate) rule: RuleId,
     /// The re-seatable outer cursor value (`*iter_rules`).
     pub(crate) iter_val: u32,
-    /// The readings REMOVE and IFF have queued for the action on one cohort,
-    /// each held ([`hold_reading`]).
-    ///
-    /// [`hold_reading`]: crate::reading::hold_reading
-    pub(crate) removed: ReadingList,
-    /// The readings SELECT and IFF have queued for it, each held.
-    pub(crate) selected: ReadingList,
+    /// What SELECT, REMOVE and IFF have matched of the current target cohort, by
+    /// the cohort to act on, in the order those were first matched.
+    pub(crate) queues: Vec<CohortQueue>,
     pub(crate) readings_changed: bool,
     pub(crate) should_repeat: bool,
     pub(crate) should_bail: bool,
@@ -87,7 +83,52 @@ pub(crate) struct RRState {
     /// Windows a removal emptied during the running rule, with their `>>>`
     /// cohorts: already out of the stream, freed once the rule finishes so a
     /// context frame still naming them never reaches a recycled slot.
-    pub(crate) retired: Vec<(SwId, crate::arena::CohortId)>,
+    pub(crate) retired: Vec<(SwId, CohortId)>,
+}
+
+impl RRState {
+    /// The queue for `cohort`, a new one if nothing is queued for it.
+    fn queue_for(&mut self, cohort: CohortId) -> &mut CohortQueue {
+        let at = self.queues.iter().position(|q| q.cohort == cohort);
+        let at = at.unwrap_or_else(|| {
+            self.queues.push(CohortQueue::new(cohort));
+            self.queues.len() - 1
+        });
+        &mut self.queues[at]
+    }
+}
+
+/// The readings of one cohort that a SELECT, REMOVE or IFF is to act on. The
+/// target's readings can attach to different cohorts, and several of them to one
+/// reading, which is in here once.
+pub(crate) struct CohortQueue {
+    cohort: CohortId,
+    selected: ReadingList,
+    removed: ReadingList,
+    /// PROTECTed readings of the target's cohort, which a SELECT there keeps.
+    protected: ReadingList,
+}
+
+impl CohortQueue {
+    fn new(cohort: CohortId) -> Self {
+        CohortQueue {
+            cohort,
+            selected: ReadingList::new(),
+            removed: ReadingList::new(),
+            protected: ReadingList::new(),
+        }
+    }
+
+    /// Whether the rule matched no reading here.
+    fn only_protected(&self) -> bool {
+        self.selected.is_empty() && self.removed.is_empty()
+    }
+}
+
+fn queue_once(list: &mut ReadingList, reading: ReadingId) {
+    if !list.contains(&reading) {
+        list.push(reading);
+    }
 }
 
 /// First member value of an interval set, or `None` when empty.

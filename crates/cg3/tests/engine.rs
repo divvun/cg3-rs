@@ -1222,69 +1222,122 @@ fn a_refused_cohort_keeps_its_readings() -> Result<(), String> {
     only_the_next_loses_its_own(applied())
 }
 
-/// One of `<a>`'s readings attaches to `<b>` and the other to `<c>`. REMOVE
-/// acts on `<c>` for both, so `<c>` lists `<b>`'s reading too; `<b>` then loses
-/// it when the rule runs again, and both list it. The expected output is
-/// vislcg3's.
-// [spec:cg3:req:robustness.shared-readings+1/test]
+/// `<a>`'s two readings attach to `<b>` and `<c>`. The rule acts on each of
+/// those with what is matched in it: REMOVE leaves `<b>`'s only reading, and
+/// SELECT, or IFF whose tests hold, selects in both. vislcg3 acts on `<c>` with
+/// the readings of both.
+// [spec:cg3:req:robustness.affected-cohorts/test]
 #[test]
-fn readings_two_cohorts_list_are_freed_once() -> Result<(), String> {
+fn a_rule_acts_on_each_cohort_attached_to() -> Result<(), String> {
     const A: &str = "\"<a>\"\n\t\"a\" t1\n\t\"a\" t2\n\t\"a\" v\n";
 
-    fn applied() -> String {
-        traced(
-            "LIST X = t1 t2 ;\nSECTION\nREMOVE $$X (1*A $$X) ;",
-            &format!(
-                "{A}\"<b>\"\n\t\"b\" t1\n\t\"b\" z\n\
-                 \"<c>\"\n\t\"c\" t2\n\t\"c\" z\n\t\"c\" w\n"
-            ),
-        )
+    fn applied() -> [String; 3] {
+        [
+            ("REMOVE", "\"<b>\"\n\t\"b\" t1\n"),
+            ("SELECT", "\"<b>\"\n\t\"b\" t1\n\t\"b\" z\n"),
+            ("IFF", "\"<b>\"\n\t\"b\" t1\n\t\"b\" z\n"),
+        ]
+        .map(|(rule, b)| {
+            traced(
+                &format!("LIST X = t1 t2 ; {rule} $$X (1*A $$X) ;"),
+                &format!("{A}{b}\"<c>\"\n\t\"c\" t2\n\t\"c\" z\n"),
+            )
+        })
     }
-    fn as_vislcg3(output: String) -> Result<(), String> {
-        let shared = ";\t\"b\" t1 REMOVE:3 REMOVE:3\n";
-        let b = format!("\"<b>\"\n\t\"b\" z\n{shared}");
-        let c = format!("\"<c>\"\n\t\"c\" z\n\t\"c\" w\n;\t\"c\" t2 REMOVE:3\n{shared}");
-        if output != format!("{A}{b}{c}") {
-            return Err(format!("unexpected output:\n{output}"));
+    fn each_by_itself([remove, select, iff]: [String; 3]) -> Result<(), String> {
+        let expected =
+            format!("{A}\"<b>\"\n\t\"b\" t1 REMOVE:1\n\"<c>\"\n\t\"c\" z\n;\t\"c\" t2 REMOVE:1\n");
+        if remove != expected {
+            return Err(format!("unexpected REMOVE output:\n{remove}"));
+        }
+        for (rule, output) in [("SELECT", select), ("IFF", iff)] {
+            let expected = format!(
+                "{A}\"<b>\"\n\t\"b\" t1 {rule}:1\n;\t\"b\" z {rule}:1\n\
+                 \"<c>\"\n\t\"c\" t2 {rule}:1\n;\t\"c\" z {rule}:1\n"
+            );
+            if output != expected {
+                return Err(format!("unexpected {rule} output:\n{output}"));
+            }
         }
         Ok(())
     }
-    as_vislcg3(applied())
+    each_by_itself(applied())
 }
 
-/// Both of `<a>`'s N readings attach to `<b>`'s one X reading, so REMOVE and
-/// SELECT act on it twice and `<b>` lists it twice. Printing `<b>` traced, or
-/// freeing it, panicked; the expected output is vislcg3's.
-// [spec:cg3:req:robustness.shared-readings+1/test]
+/// Both of `<a>`'s N readings attach to `<b>`'s one X reading, which counts
+/// once: REMOVE leaves `<b>`'s other reading, and SELECT removes it. vislcg3
+/// counts X twice and leaves `<b>` alone. A deleted reading that a context
+/// attaches to is not one of `<b>`'s to remove again.
+// [spec:cg3:req:robustness.affected-cohorts/test]
+// [spec:cg3:req:robustness.shared-readings+2/test]
 #[test]
-fn a_reading_attached_to_twice_is_freed_once() -> Result<(), String> {
+fn a_reading_attached_to_twice_counts_once() -> Result<(), String> {
     const A: &str = "\"<a>\"\n\t\"a\" n\n\t\"a\" n s\n\t\"a\" v\n";
 
-    fn removed_and_selected() -> [String; 2] {
-        let input = format!("{A}\"<b>\"\n\t\"b\" x\n\t\"b\" v\n\t\"b\" q\n");
-        ["REMOVE (n) (1A (x)) ;", "SELECT (n) (1A (x)) ;"].map(|rule| traced(rule, &input))
+    fn applied() -> [String; 3] {
+        [
+            "REMOVE (n) (1A (x)) ;",
+            "SELECT (n) (1A (x)) ;",
+            "REMOVE (x) ; REMOVE (n) (1DA (x)) ;",
+        ]
+        .map(|rules| traced(rules, &format!("{A}\"<b>\"\n\t\"b\" x\n\t\"b\" v\n")))
     }
-    fn as_vislcg3([remove, select]: [String; 2]) -> Result<(), String> {
-        let b = "\"<b>\"\n\t\"b\" v\n\t\"b\" q\n;\t\"b\" x REMOVE:1 REMOVE:1\n";
+    fn counted_once([remove, select, again]: [String; 3]) -> Result<(), String> {
+        let b = "\"<b>\"\n\t\"b\" v\n;\t\"b\" x REMOVE:1 REMOVE:1\n";
         if remove != format!("{A}{b}") {
             return Err(format!("unexpected REMOVE output:\n{remove}"));
         }
-        let b = "\"<b>\"\n\t\"b\" x SELECT:1\n;\t\"b\" v SELECT:1\n;\t\"b\" q SELECT:1\n";
+        let b = "\"<b>\"\n\t\"b\" x SELECT:1\n;\t\"b\" v SELECT:1\n";
         if select != format!("{A}{b}") {
             return Err(format!("unexpected SELECT output:\n{select}"));
         }
+        let b = "\"<b>\"\n\t\"b\" v\n;\t\"b\" x REMOVE:1 REMOVE:1 REMOVE:1\n";
+        if again != format!("{A}{b}") {
+            return Err(format!("unexpected second REMOVE output:\n{again}"));
+        }
         Ok(())
     }
-    as_vislcg3(removed_and_selected())
+    counted_once(applied())
 }
 
-/// REMOVE lists `<b>`'s reading in `<c>`, as above, where `<c>` is in a later
-/// window: DELIMIT puts it there afterwards, or the context spans the two.
-/// `<b>`'s window is printed and freed first, so `<c>` keeps a copy. vislcg3
-/// crashes on both.
-// [spec:cg3:req:robustness.shared-readings+1/test]
+/// SELECT keeps the PROTECTed readings of the target's cohort when it selects
+/// there. When the readings it matches attach elsewhere, it leaves that cohort
+/// alone. vislcg3 puts the PROTECTed reading into `<b>`.
+// [spec:cg3:req:robustness.affected-cohorts/test]
 #[test]
-fn a_shared_reading_outlives_its_window() -> Result<(), String> {
+fn a_protected_reading_stays_in_its_cohort() -> Result<(), String> {
+    fn applied() -> [String; 2] {
+        ["SELECT (n) ;", "SELECT (n) (1A (x)) ;"].map(|rule| {
+            traced(
+                &format!("PROTECT (p) ; {rule}"),
+                "\"<a>\"\n\t\"a\" p\n\t\"a\" n\n\t\"a\" v\n\
+                 \"<b>\"\n\t\"b\" x\n\t\"b\" y\n\t\"b\" z\n",
+            )
+        })
+    }
+    fn p_stays([here, there]: [String; 2]) -> Result<(), String> {
+        let expected = "\"<a>\"\n\t\"a\" p PROTECT:1 SELECT:1\n\t\"a\" n SELECT:1\n;\t\"a\" v SELECT:1\n\
+            \"<b>\"\n\t\"b\" x\n\t\"b\" y\n\t\"b\" z\n";
+        if here != expected {
+            return Err(format!("unexpected output:\n{here}"));
+        }
+        let expected = "\"<a>\"\n\t\"a\" p PROTECT:1\n\t\"a\" n\n\t\"a\" v\n\
+            \"<b>\"\n\t\"b\" x SELECT:1\n;\t\"b\" y SELECT:1\n;\t\"b\" z SELECT:1\n";
+        if there != expected {
+            return Err(format!("unexpected attaching output:\n{there}"));
+        }
+        Ok(())
+    }
+    p_stays(applied())
+}
+
+/// `<b>` and `<c>`, which one REMOVE acts on, are in different windows: DELIMIT
+/// puts them there afterwards, or the context spans the two. Each lists its own
+/// reading alone, so neither outlives the other's. vislcg3 lists `<b>`'s
+/// reading in `<c>` as well and crashes on both.
+// [spec:cg3:req:robustness.shared-readings+2/test]
+#[test]
+fn cohorts_in_two_windows_share_no_reading() -> Result<(), String> {
     fn split_and_spanned() -> [String; 2] {
         let a = "\"<a>\"\n\t\"a\" t1\n\t\"a\" t2\n\t\"a\" v\n";
         let c = "\"<c>\"\n\t\"c\" t2\n\t\"c\" z\n\t\"c\" w\n";
@@ -1299,42 +1352,169 @@ fn a_shared_reading_outlives_its_window() -> Result<(), String> {
             ),
         ]
     }
-    fn c_lists_bs_reading([split, spanned]: [String; 2]) -> Result<(), String> {
-        let c = "\"<c>\"\n\t\"c\" z\n\t\"c\" w\n;\t\"c\" t2 REMOVE:2\n;\t\"b\" t1 REMOVE:2\n";
-        if !split.ends_with(c) {
-            return Err(format!("unexpected output:\n{split}"));
-        }
-        let c = "\"<c>\"\n\t\"c\" z\n\t\"c\" w\n;\t\"b\" t1 REMOVE:3\n;\t\"c\" t2 REMOVE:3\n";
-        if !spanned.contains(c) {
-            return Err(format!("unexpected spanning output:\n{spanned}"));
+    fn each_lists_its_own([split, spanned]: [String; 2]) -> Result<(), String> {
+        let lost = [
+            (
+                &split,
+                "\"<c>\"\n\t\"c\" z\n\t\"c\" w\n;\t\"c\" t2 REMOVE:2\n",
+            ),
+            (
+                &spanned,
+                "\"<c>\"\n\t\"c\" z\n\t\"c\" w\n;\t\"c\" t2 REMOVE:3\n",
+            ),
+        ];
+        for (output, c) in lost {
+            if !output.contains(c) || output.matches(";\t\"b\" t1").count() != 1 {
+                return Err(format!("unexpected output:\n{output}"));
+            }
         }
         Ok(())
     }
-    c_lists_bs_reading(split_and_spanned())
+    each_lists_its_own(split_and_spanned())
 }
 
-/// `<b>`'s readings attach to `>>>` and then to `<a>`, so REMOVE lists the
-/// `>>>` reading in `<a>`. REMCOHORT, reaching back from the next window,
-/// empties the window, which frees its `>>>` and hands `<a>` over.
-// [spec:cg3:req:robustness.shared-readings+1/test]
-#[test]
-fn a_shared_reading_outlives_an_emptied_window() -> Result<(), String> {
-    fn applied() -> String {
-        traced(
-            "DELIMITERS = \"<.>\" ;\nLIST X = t1 t2 ;\n\
-             TEMPLATE t = (-1A $$X) OR (-1*A (>>>)) ;\nSECTION\n\
-             REMOVE $$X (T:t) ;\nREMCOHORT (z) (-1*WA (v)) ;",
-            "\"<a>\"\n\t\"a\" t1\n\t\"a\" v\n\t\"a\" v y\n\
-             \"<b>\"\n\t\"b\" t2\n\t\"b\" t1\n\t\"b\" v\n\"<.>\"\n\t\".\" v\n\
-             \"<c>\"\n\t\"c\" z\n\"<d>\"\n\t\"d\" z\n\"<e>\"\n\t\"e\" z\n",
-        )
+/// Run `grammar`'s rules on the last of `windows`. A window is its cohorts, a
+/// cohort its readings and a reading one tag. Returns, for each cohort, the
+/// index of the window it is in, its readings and those it lists as deleted:
+/// `0: a b - c`.
+fn left_after(grammar: &str, windows: &[&[&[&str]]]) -> Vec<String> {
+    use cg3::grammar_applicator::GrammarApplicator;
+    use cg3::tag::TagType;
+    use cg3::textual_parser::TextualParser;
+
+    let mut parser = TextualParser::new(cg3::grammar::GrammarCore::default(), false);
+    parser
+        .parse_grammar_named(grammar.as_bytes(), "lists.cg3")
+        .expect("grammar parses");
+    let core = parser.grammar.finish().expect("reindex");
+    let mut app = GrammarApplicator::from_core(std::sync::Arc::new(core)).expect("applicator");
+    app.index();
+    let wordform = app.add_tag("\"<w>\"", TagType::empty()).expect("a tag");
+
+    let mut built = Vec::new();
+    let mut cohorts = Vec::new();
+    for window in windows {
+        let sw = app
+            .doc
+            .stream
+            .alloc_append_single_window(&mut app.doc.store);
+        app.engine().init_empty_single_window(sw).expect("a window");
+        for readings in *window {
+            let cohort = cg3::cohort::alloc_cohort(&mut app.doc.store, Some(sw));
+            cg3::inlines::insert_if_exists(
+                &mut app.doc.store.cohorts.get_mut(cohort.0).possible_sets,
+                app.grammar.sets_any.as_ref(),
+            );
+            app.doc.store.cohorts.get_mut(cohort.0).wordform = Some(wordform);
+            app.doc.store.cohorts.get_mut(cohort.0).global_number =
+                cg3::types::GlobalNumber(100 + cohorts.len() as u32);
+            for tag in *readings {
+                let tag = app.add_tag(tag, TagType::empty()).expect("a tag");
+                let reading = cg3::reading::alloc_reading(&mut app.doc.store, Some(cohort));
+                app.engine()
+                    .add_tag_to_reading(reading, tag)
+                    .expect("the reading takes the tag");
+                cg3::cohort::append_reading(&mut app.doc.store, cohort, reading);
+            }
+            cg3::single_window::append_cohort(
+                &mut app.doc.store,
+                &mut app.doc.cohorts,
+                &mut app.doc.deps,
+                sw,
+                cohort,
+            );
+            cohorts.push(cohort);
+        }
+        built.push(sw);
     }
-    fn a_lists_the_begin_reading(output: String) -> Result<(), String> {
-        let a = output.split("; \"<b>\"").next().unwrap_or_default();
-        if !a.starts_with("; \"<a>\"\n") || !a.contains("\n;\t>>> REMOVE:5") {
-            return Err(format!("unexpected output:\n{output}"));
+    let last = *built.last().expect("a window");
+    app.doc.stream.next.clear();
+    app.doc.stream.previous = built[..built.len() - 1].to_vec();
+    app.doc.stream.current = Some(last);
+    app.doc
+        .stream
+        .rebuild_single_window_links(&mut app.doc.store);
+    app.doc.stream.rebuild_cohort_links(&mut app.doc.store);
+    let mut engine = app.engine();
+    for &sw in &built {
+        engine.index_single_window(sw);
+    }
+    engine
+        .run_grammar_on_single_window(last)
+        .expect("the rules run");
+
+    let store = &app.doc.store;
+    let tags = |list: &[cg3::arena::ReadingId]| -> String {
+        list.iter()
+            .map(|r| {
+                let tag = store.readings.get(r.0).tags_list[0];
+                let id = app.grammar.single_tags().find(tag).get().1;
+                format!(" {}", app.grammar.single_tags_list[id.0].tag)
+            })
+            .collect()
+    };
+    cohorts
+        .iter()
+        .map(|c| {
+            let c = store.cohorts.get(c.0);
+            let window = built.iter().position(|sw| Some(*sw) == c.parent);
+            let window = window.expect("a cohort is in one of the windows");
+            format!("{window}:{} -{}", tags(&c.readings), tags(&c.deleted))
+        })
+        .collect()
+}
+
+/// A reading is in one list of one cohort, whether readings that attach to it
+/// match it once or twice, or match it among the deleted ones.
+// [spec:cg3:req:robustness.shared-readings+2/test]
+// [spec:cg3:req:robustness.affected-cohorts/test]
+#[test]
+fn a_reading_is_in_one_list() -> Result<(), String> {
+    fn left() -> [Vec<String>; 5] {
+        let three: &[&[&[&str]]] = &[&[&["t1", "t2", "v"], &["t1", "y"], &["t2", "z"]]];
+        let two: &[&[&[&str]]] = &[&[&["n", "m", "v"], &["x", "y"]]];
+        [
+            left_after("LIST X = t1 t2 ; REMOVE $$X (1*A $$X) ;", three),
+            left_after("LIST X = t1 t2 ; SELECT $$X (1*A $$X) ;", three),
+            left_after("REMOVE (n) OR (m) (1A (x)) ;", two),
+            left_after("REMOVE UNMAPLAST (n) OR (m) (1A (x)) ;", two),
+            left_after("REMOVE (x) ; REMOVE UNSAFE (n) (1DA (x)) ;", two),
+        ]
+    }
+    fn once_each(left: [Vec<String>; 5]) -> Result<(), String> {
+        let expected = [
+            ["0: t1 t2 v -", "0: y - t1", "0: z - t2"].as_slice(),
+            &["0: t1 t2 v -", "0: t1 - y", "0: t2 - z"],
+            &["0: n m v -", "0: y - x"],
+            &["0: n m v -", "0: y - x"],
+            &["0: n m v -", "0: y - x"],
+        ];
+        for (run, expected) in left.iter().zip(expected) {
+            if run != expected {
+                return Err(format!("{run:?} is left, not {expected:?}"));
+            }
         }
         Ok(())
     }
-    a_lists_the_begin_reading(applied())
+    once_each(left())
+}
+
+/// The cohorts of a window that REMCOHORT empties from the next one go to that
+/// one, each with its own readings.
+// [spec:cg3:req:robustness.shared-readings+2/test]
+#[test]
+fn an_emptied_window_hands_its_cohorts_over() -> Result<(), String> {
+    fn left() -> Vec<String> {
+        left_after(
+            "REMCOHORT (z) (-1*WA (v)) ;",
+            &[&[&["v", "w"]], &[&["z"], &["z"]]],
+        )
+    }
+    fn all_in_the_second(left: Vec<String>) -> Result<(), String> {
+        if left != ["1: v w -", "1: z -", "1: z -"] {
+            return Err(format!("{left:?} is left"));
+        }
+        Ok(())
+    }
+    all_in_the_second(left())
 }

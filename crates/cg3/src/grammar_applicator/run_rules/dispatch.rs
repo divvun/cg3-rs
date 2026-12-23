@@ -66,6 +66,8 @@ impl crate::grammar_applicator::Engine<'_> {
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
     // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+2]
     // [spec:cg3:req:robustness.refused-readings]
+    // [spec:cg3:req:robustness.affected-cohorts]
+    // [spec:cg3:req:robustness.shared-readings+2]
     /// C++ `cohort_cb` lambda of `runRulesOnSingleWindow` — the per-cohort action
     /// invoked once after all matched readings have been through `reading_cb`.
     /// Dispatches SELECT/REMOVE finalisation, IFF, JUMP, REM/SETVARIABLE, DELIMIT,
@@ -81,148 +83,19 @@ impl crate::grammar_applicator::Engine<'_> {
         let rtype = self.grammar.rule_by_number.get(rule.0).r#type;
         let rflags = self.grammar.rule_by_number.get(rule.0).flags;
         let rnumber = self.grammar.rule_by_number.get(rule.0).number;
-        let rsub_reading = self.grammar.rule_by_number.get(rule.0).sub_reading;
 
-        if rtype == KSelect || (rtype == KIff && !st.selected.is_empty()) {
-            #[expect(
-                clippy::unwrap_used,
-                reason = "an action runs under the frame run_single_rule_body pushes, whose target cohort it sets, and get_apply_to prefers attach_to only when attach_to's cohort is set"
-            )]
-            let target = self.get_apply_to().cohort.unwrap();
-            let treadings = self.doc.store.cohorts.get(target.0).readings.len();
-            if st.selected.len() < treadings && !st.selected.is_empty() {
-                let mut drop: ReadingList = Vec::new();
-                let mut si = 0usize;
-                let readings = self.doc.store.cohorts.get(target.0).readings.clone();
-                for rd_orig in readings.iter().copied() {
-                    let mut rd = rd_orig;
-                    if rsub_reading != GSR_ANY {
-                        if let Some(sr) = self.get_sub_reading(rd, rsub_reading) {
-                            rd = sr;
-                        } else {
-                            // rd stays; C++ leaves `rd` at the sub or nullptr — if
-                            // null, the hit_by push is skipped.
-                        }
-                    }
-                    // Manually trace non-matching readings.
-                    let sr_opt = if rsub_reading != GSR_ANY {
-                        self.get_sub_reading(rd_orig, rsub_reading)
-                    } else {
-                        Some(rd)
-                    };
-                    if let Some(sr) = sr_opt {
-                        self.doc.store.readings.get_mut(sr.0).hit_by.push(rnumber);
-                    }
-                    if si < st.selected.len() && rd_orig == st.selected[si] {
-                        si += 1;
-                        // `selected` has a hold of its own on it.
-                        crate::reading::free_reading(&mut self.doc.store, Some(rd_orig));
-                    } else {
-                        self.doc.store.readings.get_mut(rd_orig.0).deleted = true;
-                        drop.push(rd_orig);
-                    }
+        if matches!(rtype, KSelect | KRemove | KIff) {
+            let mut queues = std::mem::take(&mut st.queues);
+            // A SELECT that matches nothing selects the PROTECTed readings, which
+            // upstream's T_Protect expects.
+            if queues.iter().all(CohortQueue::only_protected) {
+                for queue in &mut queues {
+                    queue.selected.append(&mut queue.protected);
                 }
-                // target->readings.swap(selected)
-                self.doc.store.cohorts.get_mut(target.0).readings =
-                    std::mem::take(&mut st.selected);
-                if rflags.intersects(RF_DELAYED) {
-                    self.doc
-                        .store
-                        .cohorts
-                        .get_mut(target.0)
-                        .delayed
-                        .extend(drop.iter().copied());
-                } else if rflags.intersects(RF_IGNORED) {
-                    self.doc
-                        .store
-                        .cohorts
-                        .get_mut(target.0)
-                        .ignored
-                        .extend(drop.iter().copied());
-                } else {
-                    self.doc
-                        .store
-                        .cohorts
-                        .get_mut(target.0)
-                        .deleted
-                        .extend(drop.iter().copied());
-                }
-                self.own_readings_from_other_windows(target);
-                st.readings_changed = true;
             }
-            self.rr_free_all(&mut st.selected);
-            // DIVERGENCE: a reading the rule was refused is left alone, so the
-            // queue ends with the action, here and below. The C++ keeps it for
-            // the next cohort the rule acts on, and deletes the reading there.
-            self.rr_free_all(&mut st.removed);
-        } else if rtype == KRemove || rtype == KIff {
-            #[expect(
-                clippy::unwrap_used,
-                reason = "an action runs under the frame run_single_rule_body pushes, whose target cohort it sets, and get_apply_to prefers attach_to only when attach_to's cohort is set"
-            )]
-            let target = self.get_apply_to().cohort.unwrap();
-            let treadings = self.doc.store.cohorts.get(target.0).readings.len();
-            let cond = !st.removed.is_empty()
-                && (st.removed.len() < treadings
-                    || (self.cfg.r#unsafe && !rflags.intersects(RF_SAFE))
-                    || rflags.intersects(RF_UNSAFE));
-            if cond {
-                if rflags.intersects(RF_DELAYED) {
-                    self.doc
-                        .store
-                        .cohorts
-                        .get_mut(target.0)
-                        .delayed
-                        .extend(st.removed.iter().copied());
-                } else if rflags.intersects(RF_IGNORED) {
-                    self.doc
-                        .store
-                        .cohorts
-                        .get_mut(target.0)
-                        .ignored
-                        .extend(st.removed.iter().copied());
-                } else {
-                    self.doc
-                        .store
-                        .cohorts
-                        .get_mut(target.0)
-                        .deleted
-                        .extend(st.removed.iter().copied());
-                }
-                let mut oz = self.doc.store.cohorts.get(target.0).readings.len();
-                while let Some(back) = st.removed.last().copied() {
-                    self.doc.store.readings.get_mut(back.0).deleted = true;
-                    let mut k = 0usize;
-                    while k < oz {
-                        if self.doc.store.cohorts.get(target.0).readings[k] == back {
-                            oz -= 1;
-                            self.doc
-                                .store
-                                .cohorts
-                                .get_mut(target.0)
-                                .readings
-                                .swap(k, oz);
-                        }
-                        k += 1;
-                    }
-                    st.removed.pop();
-                }
-                // The list they went to took over `removed`'s holds on them.
-                let mut gone = self
-                    .doc
-                    .store
-                    .cohorts
-                    .get_mut(target.0)
-                    .readings
-                    .split_off(oz);
-                self.rr_free_all(&mut gone);
-                self.own_readings_from_other_windows(target);
-                st.readings_changed = true;
+            for queue in queues {
+                self.rr_act_on_queue(st, queue)?;
             }
-            if self.doc.store.cohorts.get(target.0).readings.is_empty() {
-                self.init_empty_cohort(target)?;
-            }
-            self.rr_free_all(&mut st.removed);
         } else if rtype == KJump {
             let maplist = self.grammar.rule_by_number.get(rule.0).maplist;
             if let Some(to) = self.rr_first_tag_of(maplist)? {
@@ -506,8 +379,17 @@ impl crate::grammar_applicator::Engine<'_> {
 
         if rtype == KSelect || (rtype == KIff && self.apply_to_matched_tests()) {
             let r = self.rr_apply_to_reading(rule)?;
-            crate::reading::hold_reading(&mut self.doc.store, r);
-            st.selected.push(r);
+            let on = self.get_apply_to();
+            let target = self.scratch.context_stack.last().unwrap().target.subreading;
+            let protected = self.doc.store.readings.get(target.unwrap().0).immutable;
+            let queue = st.queue_for(on.cohort.unwrap());
+            queue_once(
+                match protected {
+                    true => &mut queue.protected,
+                    false => &mut queue.selected,
+                },
+                r,
+            );
         } else if rtype == KRemove || rtype == KIff {
             self.rr_remove_reading(st, rtype, rflags, rnumber, rsub_reading)?;
         } else if rtype == KProtect {
@@ -555,34 +437,109 @@ impl crate::grammar_applicator::Engine<'_> {
         rnumber: u32,
         rsub_reading: i32,
     ) -> Result<(), crate::error::RunError> {
+        let on = self.get_apply_to();
         #[expect(
             clippy::unwrap_used,
             reason = "an action runs under the frame run_single_rule_body pushes, whose target cohort it sets, and get_apply_to prefers attach_to only when attach_to's cohort is set"
         )]
-        let cohort_readings = self
-            .doc
-            .store
-            .cohorts
-            .get(self.get_apply_to().cohort.unwrap().0)
-            .readings
-            .len();
+        let cohort = on.cohort.unwrap();
+        let cohort_readings = self.doc.store.cohorts.get(cohort.0).readings.len();
+        let queued = &mut st.queue_for(cohort).removed;
         if rtype == KRemove
-            && (rflags.intersects(RF_UNMAPLAST))
-            && st.removed.len() + 1 == cohort_readings
+            && rflags.intersects(RF_UNMAPLAST)
+            && queued.len() + 1 == cohort_readings
+            && !on.reading.is_some_and(|r| queued.contains(&r))
         {
             #[expect(
                 clippy::unwrap_used,
                 reason = "a reading action runs under the frame run_single_rule_body pushes, whose target sub-reading it sets; match_set sets attach_to's sub-reading with its cohort, and rr_dep_relation's bare attach_to cohort ends the reading loop"
             )]
-            let sr = self.get_apply_to().subreading.unwrap();
+            let sr = on.subreading.unwrap();
             if self.unmap_reading(sr, rnumber) {
                 st.readings_changed = true;
             }
         } else {
             self.trace(rnumber, rsub_reading);
             let r = self.rr_apply_to_reading(st.rule)?;
-            crate::reading::hold_reading(&mut self.doc.store, r);
-            st.removed.push(r);
+            queue_once(&mut st.queue_for(cohort).removed, r);
+        }
+        Ok(())
+    }
+
+    // [spec:cg3:req:robustness.affected-cohorts]
+    // [spec:cg3:req:robustness.shared-readings+2]
+    /// SELECT, REMOVE or IFF on one of the cohorts its matched readings are in.
+    ///
+    /// DIVERGENCE: the C++ acts once, on the cohort of the reading matched last,
+    /// with what is queued for all of them, and leaves what it does not remove
+    /// queued for the next cohort the rule acts on.
+    fn rr_act_on_queue(
+        &mut self,
+        st: &mut RRState,
+        mut queue: CohortQueue,
+    ) -> Result<(), crate::error::RunError> {
+        let (rtype, rflags, rnumber, rsub_reading) = {
+            let r = self.grammar.rule_by_number.get(st.rule.0);
+            (r.r#type, r.flags, r.number, r.sub_reading)
+        };
+        let cohort = queue.cohort;
+        let mut readings = self.doc.store.cohorts.get(cohort.0).readings.clone();
+        let select = !queue.selected.is_empty();
+        // A `D`, `d` or `I` context can attach to a reading in another list.
+        queue.selected.retain(|r| readings.contains(r));
+        queue.removed.retain(|r| readings.contains(r));
+
+        let discarded = if select {
+            if queue.selected.is_empty() {
+                return Ok(());
+            }
+            let (stay, discarded): (ReadingList, ReadingList) = readings
+                .iter()
+                .partition(|r| queue.selected.contains(r) || queue.protected.contains(r));
+            if discarded.is_empty() {
+                return Ok(());
+            }
+            // reading_cb only ran for the readings matched, so trace them all.
+            for r in readings {
+                if let Some(sr) = self.get_sub_reading(r, rsub_reading) {
+                    self.doc.store.readings.get_mut(sr.0).hit_by.push(rnumber);
+                }
+            }
+            readings = stay;
+            discarded
+        } else {
+            let may_empty =
+                (self.cfg.r#unsafe && !rflags.intersects(RF_SAFE)) || rflags.intersects(RF_UNSAFE);
+            if rtype == KSelect
+                || queue.removed.is_empty()
+                || (queue.removed.len() == readings.len() && !may_empty)
+            {
+                return Ok(());
+            }
+            for r in queue.removed.iter().rev() {
+                if let Some(at) = readings.iter().position(|left| left == r) {
+                    readings.swap_remove(at);
+                }
+            }
+            queue.removed
+        };
+
+        for r in &discarded {
+            self.doc.store.readings.get_mut(r.0).deleted = true;
+        }
+        let emptied = readings.is_empty();
+        let c = self.doc.store.cohorts.get_mut(cohort.0);
+        c.readings = readings;
+        if rflags.intersects(RF_DELAYED) {
+            c.delayed.extend(discarded);
+        } else if rflags.intersects(RF_IGNORED) {
+            c.ignored.extend(discarded);
+        } else {
+            c.deleted.extend(discarded);
+        }
+        st.readings_changed = true;
+        if emptied {
+            self.init_empty_cohort(cohort)?;
         }
         Ok(())
     }

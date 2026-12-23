@@ -5102,4 +5102,28 @@ children (
             }
         )
     }
+
+    {
+        id affected-cohorts
+        title "Act on each cohort a SELECT, REMOVE or IFF matched a reading in by itself: vislcg3 acts once, on the last, with the readings of all, so a cohort loses its only reading or gets another's"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:req:robustness.affected-cohorts])
+        }
+        log (
+            {
+                at 2026-12-23T21:12:56.101861Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-23T21:12:57.711088Z
+                author "brendan@necessary.nu"
+                kind @decision
+                text "Operator decision (2026-12-23): fix this relative of the removal-queue carry-over too, as cg3-rs is not meant to copy vislcg3's bugs. The CG-3 manual was checked first and does not describe the present behaviour: contexts.xml has 'A' \"change the cohort to be affected, instead of the target of the rule\"; sets.xml has a $$ rule \"logically be the same as\" one rule per tag, run \"once per reading\"; rules.xml has REMOVE and IFF unable to \"remove the last reading of a cohort\". No upstream fixture has readings attaching to different cohorts. vislcg3's first version of 'A' for SELECT and REMOVE (0cd50bd3, 2015) acted on one cohort, the last attached to, with that cohort's own readings only; the mixed queue came with nested rules (e4e4a843, 2023), which made the attachment per reading but left the action per target. A reading attached to twice now counts once, so no reading is in two lists and the hold counting and window copies of shared-readings are unreachable: they are removed. Left as in vislcg3 and not decided: SELECT and a REMOVE that may not empty a cohort do nothing when they match every reading of the target's cohort, or its only one, even if those attach elsewhere; PROTECT, where a SELECT that matches nothing, or whose tests fail, removes all of a cohort but its PROTECTed reading (upstream's T_Protect expects the first), an IFF that selects removes a PROTECTed reading that stands before the one it selects, and an attaching rule can remove or change a PROTECTed reading; REMCOHORT and DELIMIT, which act only on the cohort of the last reading."
+            }
+        )
+    }
 )

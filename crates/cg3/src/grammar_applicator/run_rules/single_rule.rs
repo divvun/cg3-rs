@@ -1192,12 +1192,8 @@ impl crate::grammar_applicator::Engine<'_> {
         // no-op; re-seat the id so the arena deref stays valid — same
         // observable behavior (their cohort_map entries were already erased by
         // rem_cohort).
-        for &c in &rest {
-            self.doc.store.cohorts.get_mut(c.0).parent = Some(heir);
-        }
-        // The window's `>>>` is not handed over: it is freed, readings and all.
         for c in rest {
-            self.own_readings_from_other_windows(c);
+            self.doc.store.cohorts.get_mut(c.0).parent = Some(heir);
         }
     }
 

@@ -31,8 +31,8 @@ use cg3::grammar::{Grammar, GrammarCore, GrammarDraft, TagSpace};
 use cg3::inlines::{NUMERIC_MAX, NUMERIC_MIN, hash_value, hash_value_str};
 use cg3::math_parser::MathErrorKind;
 use cg3::reading::{
-    Reading, ReadingList, alloc_reading, alloc_reading_copy, free_reading, hold_reading,
-    reading_clear, reading_copy, reading_rehash,
+    Reading, ReadingList, alloc_reading, alloc_reading_copy, free_reading, reading_clear,
+    reading_copy, reading_rehash,
 };
 use cg3::rule::{
     FLAGS_EXCLS, RF_AFTER, RF_ALLOWLOOP, RF_BEFORE, RF_NEAREST, Rule, init_flag_excls,
@@ -648,7 +648,7 @@ fn cohort_set_multi_and_children_iterators() {
 // matched_* cleared, deep clone), Reading::clear (full reset + next chain
 // freed), Reading::allocateReading (thin alloc_reading(Cohort*) wrapper).
 // [spec:cg3:sem:reading.cg3.alloc-reading-fn/test]
-// [spec:cg3:sem:reading.cg3.free-reading-fn+1/test]
+// [spec:cg3:sem:reading.cg3.free-reading-fn+2/test]
 // [spec:cg3:sem:reading.cg3.reading.reading-fn/test]
 // [spec:cg3:sem:reading.cg3.reading.clear-fn/test]
 // [spec:cg3:sem:reading.cg3.reading.allocate-reading-fn/test]
@@ -734,39 +734,6 @@ fn reading_alloc_copy_free_clear() {
         store.readings.try_get(tail.0).is_none(),
         "chain freed recursively"
     );
-}
-
-// A reading three lists hold, as when two contexts attach to it, stays whole
-// until the third gives it up; a copy of a held reading is held once.
-// [spec:cg3:sem:reading.cg3.free-reading-fn+1/test]
-// [spec:cg3:req:robustness.shared-readings+1/test]
-#[test]
-fn the_last_holder_frees_a_reading() -> Result<(), String> {
-    /// The reading's `number` after each of three frees, then its copy's after
-    /// one.
-    fn numbers_left() -> [Option<u32>; 4] {
-        let mut store = RuntimeStore::new();
-        let r = alloc_reading(&mut store, None);
-        store.readings.get_mut(r.0).number = 7;
-        hold_reading(&mut store, r);
-        hold_reading(&mut store, r);
-        let held = Reading {
-            extra_holds: 2,
-            ..Default::default()
-        };
-        let copy = alloc_reading_copy(&mut store, &held);
-        [r, r, r, copy].map(|id| {
-            free_reading(&mut store, Some(id));
-            store.readings.try_get(id.0).map(|left| left.number)
-        })
-    }
-    fn freed_by_the_third(left: [Option<u32>; 4]) -> Result<(), String> {
-        if left != [Some(7), Some(7), None, None] {
-            return Err(format!("numbers left: {left:?}"));
-        }
-        Ok(())
-    }
-    freed_by_the_third(numbers_left())
 }
 
 // Reading::rehash (tags fold skipping the mapping hash; plain vs mapped hash;

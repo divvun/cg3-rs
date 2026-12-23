@@ -28,7 +28,7 @@
 > [spec:cg3:def:reading.cg3.free-reading-fn]
 > void free_reading(Reading*& r)
 
-> [spec:cg3:sem:reading.cg3.free-reading-fn+1]
+> [spec:cg3:sem:reading.cg3.free-reading-fn+2]
 > Returns a Reading to the pool and nulls the caller's pointer. If `r` is
 > nullptr, returns immediately. Otherwise calls `pool_readings.put(r)` — which
 > internally calls `r->clear()` (resetting the object and, via clear, recursively
@@ -37,11 +37,6 @@
 > present). Then sets the reference parameter `r = 0` (nullptr). Net effect: `r`
 > and its entire `next` chain are recycled into the pool and the caller's pointer
 > becomes null.
->
-> PORT DIVERGENCE (`[spec:cg3:req:robustness.shared-readings+1]`): a reading that
-> several lists hold counts them, and each free but the last only takes one off
-> the count. The C++ clears and pools it at the first free and ignores the rest,
-> as long as nothing has taken it out of the pool in between.
 
 > [spec:cg3:def:reading.cg3.reading]
 > class Reading {

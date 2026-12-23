@@ -6,7 +6,6 @@ use crate::arena::{CohortId, ReadingId, RuleId, SwId, TagId};
 use crate::cohort::CohortSet;
 use crate::inlines::ui32;
 use crate::interval_vector::Uint32IntervalVector;
-use crate::reading::ReadingList;
 use crate::rule::{RF_ENCL_FINAL, RF_NOITERATE, RF_REPEAT};
 use crate::tag::{T_MAPPING, T_VARSTRING, TagList};
 use crate::types::TagHash;
@@ -44,8 +43,7 @@ impl crate::grammar_applicator::Engine<'_> {
             intersects,
             rule: RuleId(0),
             iter_val: 0,
-            removed: ReadingList::new(),
-            selected: ReadingList::new(),
+            queues: Vec::new(),
             readings_changed: false,
             should_repeat: false,
             should_bail: false,
@@ -111,10 +109,7 @@ impl crate::grammar_applicator::Engine<'_> {
                 // C++ builds two RuleCallback closures aliasing this + the
                 // shared state; the port threads `st` directly (wave 4 — the
                 // raw-pointer trampolines are gone).
-                let rv = self.run_single_rule(current, RuleId(j), &mut st);
-                self.rr_free_all(&mut st.removed);
-                self.rr_free_all(&mut st.selected);
-                let rv = rv?;
+                let rv = self.run_single_rule(current, RuleId(j), &mut st)?;
                 self.rr_free_retired(&mut st);
                 if rv || st.readings_changed {
                     self.scratch.forget_tried_pairs();
@@ -472,13 +467,6 @@ impl crate::grammar_applicator::Engine<'_> {
 }
 
 impl crate::grammar_applicator::Engine<'_> {
-    /// Empties `list`, giving up its hold on each reading in it.
-    pub(crate) fn rr_free_all(&mut self, list: &mut ReadingList) {
-        for r in list.drain(..) {
-            crate::reading::free_reading(&mut self.doc.store, Some(r));
-        }
-    }
-
     /// `clear(subs_any)` — free every amalgamated sub-reading back to the readings
     /// arena and empty the tracking vector. RECONCILIATION: matches the required
     /// `Vec<ReadingId>` shape of `subs_any` (ids pushed by the GSR_ANY amalgam
