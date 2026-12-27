@@ -5221,6 +5221,14 @@ children (
             target-impl ([spec:cg3:req:robustness.attach-test-order])
         }
         deps (attachments)
+        log (
+            {
+                at 2026-12-27T01:18:00.966088Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
     }
 
     {

@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-27T01:16:11.117127Z
+last_sync_at 2026-12-27T01:19:18.997222Z
 
 rule_versions (
     {id cg3:def:grammar-applicator-match-set.memo-key, version 0}
@@ -487,6 +487,13 @@ impl_evidence (
         {id cg3:sem:cg-proc.main-fn, version 1}
         {id cg3:sem:cg-relabel.end-program-fn, version 3}
         {id cg3:req:tools.divvun-version-banner, version 2}
+    )}
+    {id attach-test-order, covered_rules (
+        cg3:req:robustness.attach-test-order
+    ), covered_claims (
+        {impl_name target-impl, rule cg3:req:robustness.attach-test-order}
+    ), rule_versions_seen (
+        {id cg3:req:robustness.attach-test-order, version 0}
     )}
     {id attached-all-readings, covered_rules (
         cg3:req:robustness.attached-all-readings

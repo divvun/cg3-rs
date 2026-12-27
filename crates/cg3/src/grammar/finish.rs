@@ -21,14 +21,14 @@
 use std::collections::BTreeSet;
 
 use crate::arena::{CtxId, RuleId, SetId, TagId};
-use crate::contextual_test::POS_ATTACH_TO;
+use crate::contextual_test::{POS_ATTACH_TO, POS_JUMP, PosJumpPos};
 use crate::error::{Cg3Error, GrammarError};
 use crate::inlines::{hash_value_str, is_textual};
 use crate::rule::{RF_CAPTURE_UNIF, RF_KEEPORDER};
 use crate::set::{MASK_ST_UNIFY, ST_CHILD_UNIFY, ST_STATIC, ST_USED, Set};
 use crate::sorted_vector::Uint32SortedVector;
 use crate::strings::Keywords;
-use crate::tag::{T_CASE_INSENSITIVE, T_MAPPING, T_TEXTUAL, T_VARSTRING};
+use crate::tag::{T_ATTACHTO, T_CASE_INSENSITIVE, T_MAPPING, T_TEXTUAL, T_VARSTRING};
 use crate::tag_trie::trie_has_type;
 use crate::types::SetNumber;
 use crate::uextras::eq_ignore_case;
@@ -373,7 +373,9 @@ impl<P: Phase> GrammarCore<P> {
         self.regex_tags.clear();
         self.icase_tags.clear();
         for rid in self.all_rule_ids() {
-            self.rule_by_number.get_mut(rid.0).has_attach_to = false;
+            let r = self.rule_by_number.get_mut(rid.0);
+            r.has_attach_to = false;
+            r.attach_keep_order = false;
         }
     }
 }
@@ -682,17 +684,83 @@ impl GrammarCore<Numbered> {
         attach
     }
 
+    /// Sets that contain the `_ATTACHTO_` magic tag, directly or through a
+    /// member set (to a fixpoint).
+    fn attach_reading_sets(&self) -> Vec<bool> {
+        let listed = self.used_set_ids();
+        let mut sets_attach: Vec<bool> = vec![false; self.sets_list_order.len()];
+        let mut did = true;
+        while did {
+            did = false;
+            for &set in &listed {
+                let s = &self.sets_list[set.0];
+                let num = s.number.get() as usize;
+                if sets_attach[num] {
+                    continue;
+                }
+                if s.sets.iter().any(|&m| sets_attach[m as usize])
+                    || trie_has_type(&s.trie_special, T_ATTACHTO, self)
+                {
+                    sets_attach[num] = true;
+                    did = true;
+                }
+            }
+        }
+        sets_attach
+    }
+
+    /// Contexts that read the current attachment via `jA` (`JumpAttach`) or an
+    /// `_ATTACHTO_` set, directly or through a template, `OR`, or `LINK`.
+    fn attach_reading_contexts(&self, sets_attach: &[bool]) -> BTreeSet<CtxId> {
+        let context_ids: Vec<CtxId> = (0..self.contexts_arena.capacity())
+            .filter(|&i| self.contexts_arena.try_get(i).is_some())
+            .map(CtxId)
+            .collect();
+        let mut reads: BTreeSet<CtxId> = BTreeSet::new();
+        let mut did = true;
+        while did {
+            did = false;
+            for &t in &context_ids {
+                if reads.contains(&t) {
+                    continue;
+                }
+                let ct = &self.contexts_arena[t.0];
+                let uses_jump =
+                    ct.pos.intersects(POS_JUMP) && ct.jump_pos == PosJumpPos::JumpAttach as i8;
+                let uses_set = [ct.target, ct.barrier, ct.cbarrier]
+                    .into_iter()
+                    .filter(|s| s.get() != 0)
+                    .any(|s| sets_attach.get(s.get() as usize).copied().unwrap_or(false));
+                let nested = ct.tmpl.is_some_and(|tm| reads.contains(&tm))
+                    || ct.linked.is_some_and(|l| reads.contains(&l))
+                    || ct.ors.iter().any(|o| reads.contains(o));
+                if (uses_jump || uses_set || nested) && reads.insert(t) {
+                    did = true;
+                }
+            }
+        }
+        reads
+    }
+
     // [spec:cg3:req:robustness.attached-all-readings]
-    /// Mark rules whose contextual `tests` can attach to another cohort or
-    /// reading, so single-reading fast skips do not suppress them.
+    // [spec:cg3:req:robustness.attach-test-order]
+    /// Mark rules whose contextual `tests` can attach, and lock test order
+    /// whenever more than one test can attach or another test reads `_ATTACHTO_`.
     fn index_attach_tests(&mut self) {
         let attach = self.attaching_contexts();
+        let sets_attach = self.attach_reading_sets();
+        let reads = self.attach_reading_contexts(&sets_attach);
         for rid in self.all_rule_ids() {
-            let has = self.rule_by_number[rid.0]
-                .tests
-                .iter()
-                .any(|c| attach.contains(c));
-            self.rule_by_number.get_mut(rid.0).has_attach_to = has;
+            let (attach_count, reads_attach) = {
+                let r = &self.rule_by_number[rid.0];
+                (
+                    r.tests.iter().filter(|c| attach.contains(c)).count(),
+                    r.tests.iter().any(|c| reads.contains(c)),
+                )
+            };
+            let r = self.rule_by_number.get_mut(rid.0);
+            r.has_attach_to = attach_count > 0;
+            r.attach_keep_order = attach_count > 1 || (attach_count >= 1 && reads_attach);
         }
     }
 }

@@ -223,6 +223,10 @@ pub struct Rule {
     /// Derived during grammar indexing: whether any test in `tests` can attach
     /// (`POS_ATTACH_TO`), directly or through a linked test, template, or `OR`.
     pub has_attach_to: bool,
+    // [spec:cg3:req:diagnostics.wire-frozen]
+    /// Derived during grammar indexing: whether `tests` must stay in authored
+    /// order because more than one test can attach or a test reads `_ATTACHTO_`.
+    pub attach_keep_order: bool,
 }
 
 // [spec:cg3:def:rule.cg3.rule.rule-fn]
@@ -255,11 +259,18 @@ impl Default for Rule {
             dep_tests: ContextList::new(),
             dep_target: None,
             has_attach_to: false,
+            attach_keep_order: false,
         }
     }
 }
 
 impl Rule {
+    /// Whether this rule's contextual tests must keep their authored order
+    /// (explicit `KEEPORDER`, or derived from multiple `A` / `_ATTACHTO_` tests).
+    pub fn keeps_test_order(&self) -> bool {
+        self.flags.intersects(RF_KEEPORDER) || self.attach_keep_order
+    }
+
     // [spec:cg3:def:rule.cg3.rule.set-name-fn]
     // [spec:cg3:sem:rule.cg3.rule.set-name-fn]
     //

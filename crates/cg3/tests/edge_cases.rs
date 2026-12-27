@@ -342,3 +342,62 @@ fn remcohort_delimit_with_act_on_all_attached() -> Result<(), String> {
     }
     acted_on_every_cohort(applied())
 }
+
+/// Rules with multiple attaching tests, or an attaching test combined with a
+/// `jA` / `_ATTACHTO_` reader, keep their authored test order so prior cohorts'
+/// failures never hoist a later test ahead of an earlier one and flip which
+/// attachment wins (including under `VARYORDER`, templates, and `.cg3b`).
+// [spec:cg3:req:robustness.attach-test-order/test]
+#[test]
+fn multiple_attach_tests_keep_authored_order() -> Result<(), String> {
+    fn applied() -> [String; 6] {
+        // First `n` passes `(1A (x))` and fails `(2A (y))`; second `n` passes
+        // both. Hoisting `(2A (y))` on the first failure would make `(1A (x))`
+        // run last on the second `n` and target `<e>` rather than `<f>`.
+        let two_a: &[&[&[&str]]] = &[
+            &[&["n"]],
+            &[&["x"]],
+            &[&["z"]],
+            &[&["n"]],
+            &[&["x"]],
+            &[&["y"]],
+        ];
+        let two_a_text = "\"<a>\"\n\t\"a\" n\n\"<b>\"\n\t\"b\" x\n\"<c>\"\n\t\"c\" z\n\
+                          \"<d>\"\n\t\"d\" n\n\"<e>\"\n\t\"e\" x\n\"<f>\"\n\t\"f\" y\n";
+        // First `n` passes `(1A (x))` and fails `(0jA (y))`; second `n` has
+        // `x y` at `1`, so `(0jA (y))` succeeds only if `(1A (x))` still runs first.
+        let jump_a: &[&[&[&str]]] = &[&[&["n"]], &[&["x"]], &[&["n"]], &[&["x", "y"]]];
+        [
+            traced_window("ADD (hit) (n) (1A (x)) (2A (y)) ;", two_a),
+            traced_window("ADD VARYORDER (hit) (n) (1A (x)) (2A (y)) ;", two_a),
+            traced_window(
+                "TEMPLATE a1 = (1A (x)) ; TEMPLATE a2 = (2A (y)) ; ADD (hit) (n) (T:a1) (T:a2) ;",
+                two_a,
+            ),
+            traced_binary("ADD (hit) (n) (1A (x)) (2A (y)) ;", two_a_text),
+            traced_window("ADD (hit) (n) (1A (x)) (0jA (y)) ;", jump_a),
+            traced_window("ADD (hit) (n) (1A (x)) (1 _ATTACHTO_ + (y)) ;", jump_a),
+        ]
+    }
+    fn last_authored_attach_wins(outputs: [String; 6]) -> Result<(), String> {
+        let two_a_want = "\"<a>\"\n\t\"a\" n\n\"<b>\"\n\t\"b\" x\n\"<c>\"\n\t\"c\" z\n\
+                          \"<d>\"\n\t\"d\" n\n\"<e>\"\n\t\"e\" x\n\"<f>\"\n\t\"f\" y hit ADD:1\n";
+        let jump_a_want = "\"<a>\"\n\t\"a\" n\n\"<b>\"\n\t\"b\" x\n\
+                           \"<c>\"\n\t\"c\" n\n\"<d>\"\n\t\"d\" x y hit ADD:1\n";
+        let expected = [
+            two_a_want,
+            two_a_want,
+            two_a_want,
+            two_a_want,
+            jump_a_want,
+            jump_a_want,
+        ];
+        for (idx, (got, want)) in outputs.iter().zip(expected).enumerate() {
+            if got != want {
+                return Err(format!("case {idx} produced:\n{got}\nexpected:\n{want}"));
+            }
+        }
+        Ok(())
+    }
+    last_authored_attach_wins(applied())
+}

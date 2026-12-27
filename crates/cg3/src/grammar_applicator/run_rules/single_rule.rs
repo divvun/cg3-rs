@@ -7,8 +7,8 @@ use crate::cohort::{CT_ENCLOSED, CT_IGNORED, CT_REMOVED};
 use crate::contextual_test::{POS_NO_PASS_ORIGIN, POS_PASS_ORIGIN, TestRef};
 use crate::inlines::ui32;
 use crate::rule::{
-    RF_DELAYED, RF_ENCL_INNER, RF_ENCL_OUTER, RF_IGNORED, RF_KEEPORDER, RF_NOMAPPED, RF_NOPARENT,
-    RF_REMEMBERX, RF_RESETX, RF_SAFE, RF_UNSAFE, RuleFlags,
+    RF_DELAYED, RF_ENCL_INNER, RF_ENCL_OUTER, RF_IGNORED, RF_NOMAPPED, RF_NOPARENT, RF_REMEMBERX,
+    RF_RESETX, RF_SAFE, RF_UNSAFE, RuleFlags,
 };
 use crate::set::{ST_CHILD_UNIFY, ST_MAPPING, ST_SPECIAL};
 use crate::strings::Keywords;
@@ -474,6 +474,7 @@ impl crate::grammar_applicator::Engine<'_> {
     // [spec:cg3:req:robustness.attachments]
     // [spec:cg3:req:robustness.attached-all-readings]
     // [spec:cg3:req:robustness.attached-cohort-rules]
+    // [spec:cg3:req:robustness.attach-test-order]
     /// The body of [`Self::run_single_rule`] (everything inside the `popper`
     /// scope guard). Split out so the guard's `cohortsets`/`rocits` pop runs on
     /// every early-return path. See [`Self::run_single_rule`] for the markers.
@@ -490,7 +491,7 @@ impl crate::grammar_applicator::Engine<'_> {
         st: &mut RRState,
     ) -> Result<bool, crate::error::RunError> {
         let mut anything_changed = false;
-        let (rtype0, rflags, rsub_reading, rtarget, rline, rhas_attach_to) = {
+        let (rtype0, rflags, rsub_reading, rtarget, rline, rhas_attach_to, keep_order) = {
             let r = self.grammar.rule_by_number.get(rule.0);
             (
                 r.r#type,
@@ -499,6 +500,7 @@ impl crate::grammar_applicator::Engine<'_> {
                 r.target,
                 r.line,
                 r.has_attach_to,
+                r.keeps_test_order(),
             )
         };
         let set_type = self.grammar.set_by_number(rtarget).r#type;
@@ -867,7 +869,7 @@ impl crate::grammar_applicator::Engine<'_> {
                             if !test_good {
                                 good = false;
                                 // Self-reorder quirk: move failing test to front.
-                                if ti != 0 && !rflags.intersects(RF_KEEPORDER) {
+                                if ti != 0 && !keep_order {
                                     self.hoist_failing_test(rule, ti, test);
                                 }
                                 break;
