@@ -21,6 +21,7 @@
 use std::collections::BTreeSet;
 
 use crate::arena::{CtxId, RuleId, SetId, TagId};
+use crate::contextual_test::POS_ATTACH_TO;
 use crate::error::{Cg3Error, GrammarError};
 use crate::inlines::{hash_value_str, is_textual};
 use crate::rule::{RF_CAPTURE_UNIF, RF_KEEPORDER};
@@ -345,6 +346,7 @@ impl GrammarCore<Numbered> {
         let sets_vstr = self.varstring_sets();
         let nk = self.unifying_contexts(&sets_vstr);
         self.keep_order_where_needed(&sets_vstr, &nk);
+        self.index_attach_tests();
         Ok(())
     }
 }
@@ -370,6 +372,9 @@ impl<P: Phase> GrammarCore<P> {
         self.rules_by_set.clear();
         self.regex_tags.clear();
         self.icase_tags.clear();
+        for rid in self.all_rule_ids() {
+            self.rule_by_number.get_mut(rid.0).has_attach_to = false;
+        }
     }
 }
 
@@ -646,6 +651,48 @@ impl GrammarCore<Numbered> {
             if by_list || by_test {
                 self.rule_by_number.get_mut(rid.0).flags |= RF_KEEPORDER;
             }
+        }
+    }
+
+    /// Contexts that can attach (`POS_ATTACH_TO`), directly or through a
+    /// template, `OR` branch, or `LINK` (to a fixpoint).
+    fn attaching_contexts(&self) -> BTreeSet<CtxId> {
+        let context_ids: Vec<CtxId> = (0..self.contexts_arena.capacity())
+            .filter(|&i| self.contexts_arena.try_get(i).is_some())
+            .map(CtxId)
+            .collect();
+        let mut attach: BTreeSet<CtxId> = BTreeSet::new();
+        let mut did = true;
+        while did {
+            did = false;
+            for &t in &context_ids {
+                if attach.contains(&t) {
+                    continue;
+                }
+                let ct = &self.contexts_arena[t.0];
+                let can_attach = ct.pos.intersects(POS_ATTACH_TO)
+                    || ct.tmpl.is_some_and(|tm| attach.contains(&tm))
+                    || ct.linked.is_some_and(|l| attach.contains(&l))
+                    || ct.ors.iter().any(|o| attach.contains(o));
+                if can_attach && attach.insert(t) {
+                    did = true;
+                }
+            }
+        }
+        attach
+    }
+
+    // [spec:cg3:req:robustness.attached-all-readings]
+    /// Mark rules whose contextual `tests` can attach to another cohort or
+    /// reading, so single-reading fast skips do not suppress them.
+    fn index_attach_tests(&mut self) {
+        let attach = self.attaching_contexts();
+        for rid in self.all_rule_ids() {
+            let has = self.rule_by_number[rid.0]
+                .tests
+                .iter()
+                .any(|c| attach.contains(c));
+            self.rule_by_number.get_mut(rid.0).has_attach_to = has;
         }
     }
 }

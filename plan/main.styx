@@ -5158,4 +5158,61 @@ children (
             }
         )
     }
+
+    {
+        id attached-all-readings
+        title "Let attaching SELECT, REMOVE and IFF run when they match every reading of the target's cohort or its only one"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:req:robustness.attached-all-readings])
+        }
+        deps (attachments)
+        log (
+            {
+                at 2026-12-27T01:00:06.0196Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
+    }
+
+    {
+        id protect-semantics
+        title "Honor PROTECT when SELECT matches nothing, when removing beside a protected reading, in IFF, and through attaching rules"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:req:robustness.protect])
+        }
+        deps (attached-all-readings)
+    }
+
+    {
+        id attached-cohort-rules
+        title "Act on every cohort REMCOHORT, DELIMIT and WITH attach to instead of only the last or first reading's cohort"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:req:robustness.attached-cohort-rules])
+        }
+        deps (attached-all-readings)
+    }
+
+    {
+        id attach-test-order
+        title "Keep contextual test order when a rule has multiple attaching tests or reads _ATTACHTO_, so evaluation order cannot flip which A wins"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:req:robustness.attach-test-order])
+        }
+        deps (attachments)
+    }
+
+    {
+        id dep-onward-unif
+        title "Restore unification bindings before each onward-scan iteration of SETPARENT/SETCHILD, fixing the Greenlandic SETPARENT:M0561 maani divergence"
+        kind @fix
+        implements {
+            target-impl ([spec:cg3:req:robustness.dep-onward-unif])
+        }
+    }
 )

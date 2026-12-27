@@ -11,6 +11,7 @@ use crate::rule::{
     RF_REMEMBERX, RF_RESETX, RF_SAFE, RF_UNSAFE, RuleFlags,
 };
 use crate::set::{ST_CHILD_UNIFY, ST_MAPPING, ST_SPECIAL};
+use crate::strings::Keywords;
 use crate::tag::T_VARSTRING;
 use crate::types::{GlobalNumber, TagHash};
 
@@ -335,7 +336,65 @@ impl crate::grammar_applicator::Engine<'_> {
         }
     }
 
+    /// Whether a non-attaching rule can skip a cohort before the reading loop
+    /// based on its reading count alone.
+    fn rr_skip_by_reading_count(
+        &self,
+        cohort: CohortId,
+        rtype: Keywords,
+        rflags: RuleFlags,
+        rhas_attach_to: bool,
+    ) -> bool {
+        let nreadings = self.doc.store.cohorts.get(cohort.0).readings.len();
+        if nreadings == 1 && !rhas_attach_to {
+            if rtype == KSelect {
+                return true;
+            }
+            if rtype == KRemove || rtype == KIff {
+                let front = self.doc.store.cohorts.get(cohort.0).readings[0];
+                if self.doc.store.readings.get(front.0).noprint {
+                    return true;
+                }
+                if (!self.cfg.r#unsafe || rflags.intersects(RF_SAFE))
+                    && !rflags.intersects(RF_UNSAFE)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        nreadings != 1 && rtype == KUnmap && rflags.intersects(RF_SAFE)
+    }
+
+    /// Whether a SELECT or safe REMOVE / failed IFF has nothing to do after the
+    /// reading loop because every matched reading acts on the target cohort
+    /// itself and cannot narrow or empty it.
+    fn rr_skip_all_matched(
+        &self,
+        cohort: CohortId,
+        rtype: Keywords,
+        rflags: RuleFlags,
+        num_active: usize,
+        reading_contexts: &[crate::grammar_applicator::RuleContext],
+    ) -> bool {
+        if reading_contexts
+            .iter()
+            .any(|ctx| ctx.attach_to.cohort.is_some())
+        {
+            return false;
+        }
+        let target_len = self.doc.store.cohorts.get(cohort.0).readings.len();
+        if num_active == target_len && rtype == KSelect {
+            return true;
+        }
+        let safe_remove = rtype == KRemove
+            && (!self.cfg.r#unsafe || rflags.intersects(RF_SAFE))
+            && !rflags.intersects(RF_UNSAFE);
+        safe_remove && (num_active == target_len || target_len == 1)
+    }
+
     // [spec:cg3:req:robustness.attachments]
+    // [spec:cg3:req:robustness.attached-all-readings]
     /// The body of [`Self::run_single_rule`] (everything inside the `popper`
     /// scope guard). Split out so the guard's `cohortsets`/`rocits` pop runs on
     /// every early-return path. See [`Self::run_single_rule`] for the markers.
@@ -352,9 +411,16 @@ impl crate::grammar_applicator::Engine<'_> {
         st: &mut RRState,
     ) -> Result<bool, crate::error::RunError> {
         let mut anything_changed = false;
-        let (rtype0, rflags, rsub_reading, rtarget, rline) = {
+        let (rtype0, rflags, rsub_reading, rtarget, rline, rhas_attach_to) = {
             let r = self.grammar.rule_by_number.get(rule.0);
-            (r.r#type, r.flags, r.sub_reading, r.target, r.line)
+            (
+                r.r#type,
+                r.flags,
+                r.sub_reading,
+                r.target,
+                r.line,
+                r.has_attach_to,
+            )
         };
         let set_type = self.grammar.set_by_number(rtarget).r#type;
 
@@ -423,24 +489,7 @@ impl crate::grammar_applicator::Engine<'_> {
             }
 
             let mut r#type = rtype0;
-            // Single-reading fast skips.
-            let nreadings = self.doc.store.cohorts.get(cohort.0).readings.len();
-            if nreadings == 1 {
-                if r#type == KSelect {
-                    continue;
-                }
-                if r#type == KRemove || r#type == KIff {
-                    let front = self.doc.store.cohorts.get(cohort.0).readings[0];
-                    if self.doc.store.readings.get(front.0).noprint {
-                        continue;
-                    }
-                    if (!self.cfg.r#unsafe || (rflags.intersects(RF_SAFE)))
-                        && !rflags.intersects(RF_UNSAFE)
-                    {
-                        continue;
-                    }
-                }
-            } else if r#type == KUnmap && rflags.intersects(RF_SAFE) {
+            if self.rr_skip_by_reading_count(cohort, r#type, rflags, rhas_attach_to) {
                 continue;
             }
             // Delimit at final cohort.
@@ -911,19 +960,9 @@ impl crate::grammar_applicator::Engine<'_> {
                 self.scratch.context_stack.pop();
                 continue;
             }
-            // All readings valid → nothing to do for Select / safe Remove.
-            if num_active == self.doc.store.cohorts.get(cohort.0).readings.len() {
-                if r#type == KSelect {
-                    self.scratch.context_stack.pop();
-                    continue;
-                }
-                if r#type == KRemove
-                    && (!self.cfg.r#unsafe || (rflags.intersects(RF_SAFE)))
-                    && !rflags.intersects(RF_UNSAFE)
-                {
-                    self.scratch.context_stack.pop();
-                    continue;
-                }
+            if self.rr_skip_all_matched(cohort, r#type, rflags, num_active, &reading_contexts) {
+                self.scratch.context_stack.pop();
+                continue;
             }
 
             // Dispatch each matched reading.

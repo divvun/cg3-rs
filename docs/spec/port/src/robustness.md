@@ -169,6 +169,70 @@ process. Having written a file does not make it trusted when it is read back.
 > selects that one, as upstream's T_Protect has it, and an attaching rule can
 > remove a PROTECTed reading.
 
+> [spec:cg3:req:robustness.attached-all-readings]
+> An attaching `SELECT`, `REMOVE` or `IFF` rule MUST run even when the target
+> cohort has only one reading or every reading of the target cohort matches,
+> because the matched readings may attach to another cohort — or to a subset
+> of readings of the target's own cohort — where the rule still has work to do.
+> Whether a cohort is left unchanged or refused is decided per affected cohort,
+> not from the target cohort's reading count.
+>
+> PORT DIVERGENCE (plan node `attached-all-readings`): vislcg3 skips any
+> single-reading cohort for `SELECT` and safe `REMOVE`/`IFF`, and skips any
+> cohort where every reading matched for `SELECT` and safe `REMOVE`, even when
+> the rule attaches elsewhere.
+
+> [spec:cg3:req:robustness.protect]
+> `PROTECT` protects a reading from removal and modification until `UNPROTECT`
+> lifts it, whether the acting rule targets the reading directly or attaches
+> to it via `A`. A `SELECT` that matches no unprotected reading MUST leave the
+> cohort alone rather than removing all unprotected readings. A safe `REMOVE`
+> or `IFF` MUST be able to remove an unprotected reading when a protected
+> reading remains in the cohort. A `SELECT` or selecting `IFF` MUST keep every
+> protected reading of each affected cohort, regardless of reading order or
+> attachment.
+>
+> PORT DIVERGENCE (plan node `protect-semantics`): vislcg3 counts protected
+> readings as active matches for `SELECT` and `REMOVE`, so a `SELECT` that
+> matches nothing removes every unprotected reading (which upstream's
+> `T_Protect` expected), a safe `REMOVE` matching the only unprotected reading
+> beside a protected one does nothing, an `IFF` that flips to `SELECT` after an
+> earlier protected reading drops that reading, and attaching rules bypass
+> protection and can remove or modify protected readings.
+
+> [spec:cg3:req:robustness.attached-cohort-rules]
+> When the matched readings of one target cohort attach to different cohorts,
+> `REMCOHORT`, `DELIMIT` and `WITH` MUST act once on each distinct affected
+> cohort in match order, rather than acting only on the last reading's cohort
+> (`REMCOHORT`, `DELIMIT`) or only on the first's (`WITH`). An attaching
+> `DELIMIT` MUST also run when the target cohort is the last cohort of its
+> window.
+>
+> PORT DIVERGENCE (plan node `attached-cohort-rules`): vislcg3 runs `REMCOHORT`
+> and `DELIMIT` once on the last matched reading's `attach_to` cohort, skips
+> `DELIMIT` on the final cohort of the window even when it attaches earlier,
+> and terminates the reading loop after the first matched reading of `WITH`.
+
+> [spec:cg3:req:robustness.attach-test-order]
+> When a rule has more than one contextual test that can attach (`A`), or
+> combines an attaching test with a test that reads `_ATTACHTO_` (`jA` or the
+> `_ATTACHTO_` set), the rule's contextual tests MUST stay in their authored
+> order so that which attaching test wins (the last matching one in authored
+> order) never depends on earlier cohorts' test-failure hoisting.
+>
+> PORT DIVERGENCE (plan node `attach-test-order`): vislcg3 reorders failing
+> tests to the front unless `KEEPORDER` is set, and does not keep order for
+> attaching tests or `_ATTACHTO_` readers, so an earlier failure can swap which
+> `A` test runs last and wins on later cohorts.
+
+> [spec:cg3:req:robustness.dep-onward-unif]
+> When a `SETPARENT` or `SETCHILD` rule rejects a candidate attachment (for
+> example because it would form a dependency loop or crossing, or because a
+> `dep_tests` condition failed) and scans onward for the next candidate, it
+> MUST restore the context frame's `unif_tags` and `unif_sets` to the state
+> before the rejected `dep_target` ran, matching C++ CG-3 so bindings made
+> during a rejected candidate cannot constrain or skip later candidates.
+
 > [spec:cg3:req:robustness.shared-readings+2]
 > A reading MUST be in one reading list, once. A cohort frees the readings in
 > its lists, and windows are freed one at a time, so a second list would hold a

@@ -219,6 +219,10 @@ pub struct Rule {
     pub tests: ContextList,
     pub dep_tests: ContextList,
     pub dep_target: Option<CtxId>,
+    // [spec:cg3:req:diagnostics.wire-frozen]
+    /// Derived during grammar indexing: whether any test in `tests` can attach
+    /// (`POS_ATTACH_TO`), directly or through a linked test, template, or `OR`.
+    pub has_attach_to: bool,
 }
 
 // [spec:cg3:def:rule.cg3.rule.rule-fn]
@@ -250,6 +254,7 @@ impl Default for Rule {
             tests: ContextList::new(),
             dep_tests: ContextList::new(),
             dep_target: None,
+            has_attach_to: false,
         }
     }
 }
