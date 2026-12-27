@@ -20,6 +20,13 @@ use crate::types::TagHash;
 
 use super::*;
 
+/// Snapshot of the active context frame's unification stores (`unif_tags`,
+/// `unif_sets`) taken before a dependency/relation candidate test.
+struct UnifSnapshot {
+    tags: Option<(usize, crate::grammar_applicator::UnifTags)>,
+    sets: Option<(usize, crate::grammar_applicator::UnifSets)>,
+}
+
 impl crate::grammar_applicator::Engine<'_> {
     /// The varstring-expanded first tag of an optional taglist set — the
     /// `maplist` / `sublist` shape JUMP and SETVARIABLE both read off a rule.
@@ -1615,36 +1622,30 @@ impl crate::grammar_applicator::Engine<'_> {
     // [spec:cg3:req:robustness.dep-onward-unif]
     /// Snapshot the active context frame's unification maps (`unif_tags`,
     /// `unif_sets`) before trying a dependency/relation `dep_target` candidate.
-    fn rr_snapshot_unif(
-        &self,
-    ) -> (
-        Option<(usize, crate::grammar_applicator::UnifTags)>,
-        Option<(usize, crate::grammar_applicator::UnifSets)>,
-    ) {
+    fn rr_snapshot_unif(&self) -> UnifSnapshot {
         let Some(f) = self.scratch.context_stack.last() else {
-            return (None, None);
+            return UnifSnapshot {
+                tags: None,
+                sets: None,
+            };
         };
-        let ut = f
+        let tags = f
             .unif_tags
             .map(|i| (i, self.scratch.unif_tags_store[i].clone()));
-        let us = f
+        let sets = f
             .unif_sets
             .map(|i| (i, self.scratch.unif_sets_store[i].clone()));
-        (ut, us)
+        UnifSnapshot { tags, sets }
     }
 
     // [spec:cg3:req:robustness.dep-onward-unif]
     /// Restore the unification maps snapshotted before a rejected dependency
     /// candidate so its bindings do not leak into the onward scan.
-    fn rr_restore_unif(
-        &mut self,
-        ut: Option<(usize, crate::grammar_applicator::UnifTags)>,
-        us: Option<(usize, crate::grammar_applicator::UnifSets)>,
-    ) {
-        if let Some((i, tags)) = ut {
+    fn rr_restore_unif(&mut self, snap: UnifSnapshot) {
+        if let Some((i, tags)) = snap.tags {
             self.scratch.unif_tags_store[i] = tags;
         }
-        if let Some((i, sets)) = us {
+        if let Some((i, sets)) = snap.sets {
             self.scratch.unif_sets_store[i] = sets;
         }
     }
@@ -1687,7 +1688,7 @@ impl crate::grammar_applicator::Engine<'_> {
         let mut dep_ref = TestRef::new(dep_target);
 
         loop {
-            let (utags, usets) = self.rr_snapshot_unif();
+            let unif = self.rr_snapshot_unif();
             let target = self
                 .scratch
                 .context_stack
@@ -1774,7 +1775,7 @@ impl crate::grammar_applicator::Engine<'_> {
                 seen_targets.push(attach_gn);
                 let at = self.scratch.context_stack.last().unwrap().attach_to.clone();
                 self.scratch.context_stack.last_mut().unwrap().target = at;
-                self.rr_restore_unif(utags, usets);
+                self.rr_restore_unif(unif);
                 let off = dep_ref.offset(&self.grammar.contexts_arena);
                 if off != 0 {
                     dep_ref = dep_ref
