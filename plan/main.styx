@@ -5185,6 +5185,14 @@ children (
             target-impl ([spec:cg3:req:robustness.protect])
         }
         deps (attached-all-readings)
+        log (
+            {
+                at 2026-12-27T01:08:53.168719Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
     }
 
     {

@@ -105,8 +105,6 @@ pub(crate) struct CohortQueue {
     cohort: CohortId,
     selected: ReadingList,
     removed: ReadingList,
-    /// PROTECTed readings of the target's cohort, which a SELECT there keeps.
-    protected: ReadingList,
 }
 
 impl CohortQueue {
@@ -115,13 +113,7 @@ impl CohortQueue {
             cohort,
             selected: ReadingList::new(),
             removed: ReadingList::new(),
-            protected: ReadingList::new(),
         }
-    }
-
-    /// Whether the rule matched no reading here.
-    fn only_protected(&self) -> bool {
-        self.selected.is_empty() && self.removed.is_empty()
     }
 }
 

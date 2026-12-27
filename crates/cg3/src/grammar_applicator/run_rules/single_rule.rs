@@ -619,26 +619,6 @@ impl crate::grammar_applicator::Engine<'_> {
                     continue;
                 }
                 if r_immutable && rtype0 != KUnprotect {
-                    if matches!(
-                        rtype0,
-                        KProtect
-                            | KAdd
-                            | KMap
-                            | KReplace
-                            | KSelect
-                            | KRemove
-                            | KIff
-                            | KSubstitute
-                            | KUnmap
-                    ) {
-                        num_active += 1;
-                    }
-                    if r#type == KSelect {
-                        self.scratch.matched_target.insert(reading);
-                        self.scratch.matched_tests.insert(reading);
-                        reading_contexts.push(self.scratch.context_stack.last().unwrap().clone());
-                    }
-                    num_iff += 1;
                     num_immutable += 1;
                     i += 1;
                     continue;
@@ -826,21 +806,6 @@ impl crate::grammar_applicator::Engine<'_> {
                         // Iff → Select once a context matches.
                         if rtype0 == KIff && r#type != KSelect {
                             r#type = KSelect;
-                            if self.grammar.has_protect {
-                                let mut j = 0usize;
-                                while j < i {
-                                    let rj = self.doc.store.cohorts.get(cohort.0).readings[j];
-                                    if let Some(sr) = self.get_sub_reading(rj, rsub_reading)
-                                        && self.doc.store.readings.get(sr.0).immutable
-                                    {
-                                        self.scratch.matched_target.insert(sr);
-                                        self.scratch.matched_tests.insert(sr);
-                                        num_active += 1;
-                                        num_iff += 1;
-                                    }
-                                    j += 1;
-                                }
-                            }
                         }
                         self.scratch.matched_tests.insert(reading);
                         num_active += 1;

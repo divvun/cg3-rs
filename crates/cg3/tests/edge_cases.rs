@@ -95,3 +95,129 @@ fn attaching_rules_run_when_every_target_reading_matches() -> Result<(), String>
     }
     acted_on_targets(applied())
 }
+
+/// Build a single window from `cohorts` (each cohort is its readings' tag
+/// slices), run `grammar`'s rules directly via `run_rules_on_single_window`,
+/// and print the traced window.
+fn traced_window(grammar: &str, cohorts: &[&[&[&str]]]) -> String {
+    use cg3::grammar_applicator::GrammarApplicator;
+    use cg3::tag::TagType;
+    use cg3::textual_parser::TextualParser;
+
+    let mut parser = TextualParser::new(cg3::grammar::GrammarCore::default(), false);
+    parser
+        .parse_grammar_named(grammar.as_bytes(), "edge-cases.cg3")
+        .expect("grammar parses");
+    let core = parser.grammar.finish().expect("reindex");
+    let mut app = GrammarApplicator::from_core(std::sync::Arc::new(core)).expect("applicator");
+    app.cfg.trace = true;
+    app.index();
+
+    let sw = app
+        .doc
+        .stream
+        .alloc_append_single_window(&mut app.doc.store);
+    app.engine().init_empty_single_window(sw).expect("a window");
+    for (ci, readings) in cohorts.iter().enumerate() {
+        let letter = char::from(b'a' + ci as u8);
+        let wf = app
+            .add_tag(&format!("\"<{letter}>\""), TagType::empty())
+            .expect("wf");
+        let bf = app
+            .add_tag(&format!("\"{letter}\""), TagType::empty())
+            .expect("bf");
+        let cohort = cg3::cohort::alloc_cohort(&mut app.doc.store, Some(sw));
+        cg3::inlines::insert_if_exists(
+            &mut app.doc.store.cohorts.get_mut(cohort.0).possible_sets,
+            app.grammar.sets_any.as_ref(),
+        );
+        app.doc.store.cohorts.get_mut(cohort.0).wordform = Some(wf);
+        app.doc.store.cohorts.get_mut(cohort.0).global_number =
+            cg3::types::GlobalNumber(1 + ci as u32);
+        for tags in *readings {
+            let reading = cg3::reading::alloc_reading(&mut app.doc.store, Some(cohort));
+            app.engine().add_tag_to_reading(reading, bf).expect("bf");
+            for tag in *tags {
+                let tid = app.add_tag(tag, TagType::empty()).expect("tag");
+                app.engine().add_tag_to_reading(reading, tid).expect("tag");
+            }
+            cg3::cohort::append_reading(&mut app.doc.store, cohort, reading);
+        }
+        cg3::single_window::append_cohort(
+            &mut app.doc.store,
+            &mut app.doc.cohorts,
+            &mut app.doc.deps,
+            sw,
+            cohort,
+        );
+    }
+    app.doc.stream.current = Some(sw);
+    app.doc.stream.next.clear();
+    app.doc
+        .stream
+        .rebuild_single_window_links(&mut app.doc.store);
+    app.doc.stream.rebuild_cohort_links(&mut app.doc.store);
+    let mut engine = app.engine();
+    engine.index_single_window(sw);
+    let rules = engine.grammar.rule_by_number.capacity();
+    let mut all = cg3::interval_vector::Uint32IntervalVector::new();
+    for r in 0..rules {
+        if engine.grammar.rule_by_number.try_get(r).is_some() {
+            all.insert(r as u32);
+        }
+    }
+    engine.run_rules_on_single_window(sw, &all).expect("run");
+    let mut out = Vec::new();
+    engine.print_single_window(sw, &mut out, false, true);
+    String::from_utf8(out).expect("utf8")
+}
+
+/// PROTECT blocks removal and modification both directly and through attaching
+/// rules: a SELECT matching nothing leaves unprotected readings alone, a safe
+/// REMOVE removes an unprotected reading beside a protected one, IFF keeps
+/// earlier protected readings when selecting, and attaching rules leave
+/// protected readings untouched until UNPROTECT lifts the protection.
+// [spec:cg3:req:robustness.protect/test]
+#[test]
+fn protect_is_honored_directly_and_through_attachments() -> Result<(), String> {
+    fn applied() -> [String; 8] {
+        let one: &[&[&[&str]]] = &[&[&["p"], &["x"], &["y"]]];
+        let pair: &[&[&[&str]]] = &[&[&["p"], &["x"]]];
+        let two: &[&[&[&str]]] = &[&[&["n"]], &[&["p"], &["x"], &["y"]]];
+        [
+            traced_window("PROTECT (p) ; SELECT (missing) ;", one),
+            traced_window("PROTECT (p) ; REMOVE (x) ;", pair),
+            traced_window("PROTECT (p) ; IFF (x) (0 (x)) ;", one),
+            traced_window("PROTECT (p) ; IFF (missing) (0 (x)) ;", one),
+            traced_window("PROTECT (p) ; REMOVE (n) (1A (p)) ;", two),
+            traced_window("PROTECT (p) ; REMOVE UNSAFE (n) (1A (p)) ;", two),
+            traced_window(
+                "PROTECT (p) ; SELECT (n) (1A (x)) ; ADD (hit) (n) (1A (p)) ;",
+                two,
+            ),
+            traced_window(
+                "PROTECT (p) ; UNPROTECT (n) (1A (p)) ; REMOVE (n) (1A (p)) ;",
+                two,
+            ),
+        ]
+    }
+    fn protected_kept(outputs: [String; 8]) -> Result<(), String> {
+        let expected = [
+            "\"<a>\"\n\t\"a\" p PROTECT:1\n\t\"a\" x\n\t\"a\" y\n",
+            "\"<a>\"\n\t\"a\" p PROTECT:1\n;\t\"a\" x REMOVE:1\n",
+            "\"<a>\"\n\t\"a\" p PROTECT:1 IFF:1\n\t\"a\" x IFF:1\n;\t\"a\" y IFF:1\n",
+            "\"<a>\"\n\t\"a\" p PROTECT:1\n\t\"a\" x\n\t\"a\" y\n",
+            "\"<a>\"\n\t\"a\" n\n\"<b>\"\n\t\"b\" p PROTECT:1\n\t\"b\" x\n\t\"b\" y\n",
+            "\"<a>\"\n\t\"a\" n\n\"<b>\"\n\t\"b\" p PROTECT:1\n\t\"b\" x\n\t\"b\" y\n",
+            "\"<a>\"\n\t\"a\" n\n\"<b>\"\n\t\"b\" p PROTECT:1 SELECT:1\n\t\"b\" x SELECT:1\n;\t\"b\" y SELECT:1\n",
+            "\"<a>\"\n\t\"a\" n\n\"<b>\"\n\t\"b\" x\n\t\"b\" y\n;\t\"b\" p PROTECT:1 UNPROTECT:1 REMOVE:1\n",
+        ];
+        for (idx, (got, want)) in outputs.iter().zip(expected).enumerate() {
+            if got != want {
+                return Err(format!("case {idx} produced:\n{got}\nexpected:\n{want}"));
+            }
+        }
+        Ok(())
+    }
+    protected_kept(applied())
+}

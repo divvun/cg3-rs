@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-27T01:05:32.38683Z
+last_sync_at 2026-12-27T01:11:19.890943Z
 
 rule_versions (
     {id cg3:def:grammar-applicator-match-set.memo-key, version 0}
@@ -835,6 +835,13 @@ impl_evidence (
         {id cg3:req:robustness.empty-tag, version 0}
         {id cg3:req:robustness.stream-invalid-utf8, version 0}
         {id cg3:req:robustness.stream-text, version 0}
+    )}
+    {id protect-semantics, covered_rules (
+        cg3:req:robustness.protect
+    ), covered_claims (
+        {impl_name target-impl, rule cg3:req:robustness.protect}
+    ), rule_versions_seen (
+        {id cg3:req:robustness.protect, version 0}
     )}
     {id python.bindings, covered_rules (
         cg3:req:python.errors

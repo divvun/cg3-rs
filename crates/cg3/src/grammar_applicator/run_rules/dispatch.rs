@@ -85,14 +85,7 @@ impl crate::grammar_applicator::Engine<'_> {
         let rnumber = self.grammar.rule_by_number.get(rule.0).number;
 
         if matches!(rtype, KSelect | KRemove | KIff) {
-            let mut queues = std::mem::take(&mut st.queues);
-            // A SELECT that matches nothing selects the PROTECTed readings, which
-            // upstream's T_Protect expects.
-            if queues.iter().all(CohortQueue::only_protected) {
-                for queue in &mut queues {
-                    queue.selected.append(&mut queue.protected);
-                }
-            }
+            let queues = std::mem::take(&mut st.queues);
             for queue in queues {
                 self.rr_act_on_queue(st, queue)?;
             }
@@ -348,11 +341,52 @@ impl crate::grammar_applicator::Engine<'_> {
         Ok(())
     }
 
+    // [spec:cg3:req:robustness.protect]
+    /// Whether `reading` (or its target sub-reading under `rsub_reading`) is
+    /// protected (`immutable`).
+    fn rr_is_protected(&mut self, reading: ReadingId, rsub_reading: i32) -> bool {
+        if self.doc.store.readings.get(reading.0).immutable {
+            return true;
+        }
+        rsub_reading != 0
+            && self
+                .get_sub_reading(reading, rsub_reading)
+                .is_some_and(|sr| self.doc.store.readings.get(sr.0).immutable)
+    }
+
+    // [spec:cg3:req:robustness.protect]
+    /// Whether an attaching rule's apply-to reading is protected and the rule
+    /// is one that targets a reading for removal or modification.
+    fn rr_apply_to_blocked_by_protect(&self, rtype: Keywords) -> bool {
+        if !matches!(
+            rtype,
+            KSelect
+                | KRemove
+                | KIff
+                | KProtect
+                | KUnmap
+                | KAdd
+                | KMap
+                | KReplace
+                | KSubstitute
+                | KCopy
+        ) {
+            return false;
+        }
+        let on = self.get_apply_to();
+        on.reading
+            .is_some_and(|r| self.doc.store.readings.get(r.0).immutable)
+            || on
+                .subreading
+                .is_some_and(|sr| self.doc.store.readings.get(sr.0).immutable)
+    }
+
     // [spec:cg3:def:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+2]
     // [spec:cg3:sem:grammar-applicator-run-rules.cg3.grammar-applicator.run-single-rule-fn+4]
     // [spec:cg3:def:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+1]
     // [spec:cg3:sem:grammar-applicator.cg3.grammar-applicator.run-single-rule-fn+3]
     // [spec:cg3:req:robustness.attachments]
+    // [spec:cg3:req:robustness.protect]
     // [spec:cg3:req:robustness.accepted-grammars-run]
     /// C++ `reading_cb` lambda of `runRulesOnSingleWindow` — the per-matched-reading
     /// action. Dispatches every reading-level rule type. `&mut RRState` carries the
@@ -377,6 +411,9 @@ impl crate::grammar_applicator::Engine<'_> {
             let r = self.grammar.rule_by_number.get(rule.0);
             (r.r#type, r.flags, r.number, r.sub_reading)
         };
+        if self.rr_apply_to_blocked_by_protect(rtype) {
+            return Ok(());
+        }
 
         // DIVERGENCE: the C++ asks the apply-to reading whether IFF's tests
         // held, which an attaching test marks by that one test.
@@ -385,15 +422,7 @@ impl crate::grammar_applicator::Engine<'_> {
         if rtype == KSelect || (rtype == KIff && tests_held) {
             let r = self.rr_apply_to_reading(rule)?;
             let on = self.get_apply_to();
-            let protected = self.doc.store.readings.get(target.unwrap().0).immutable;
-            let queue = st.queue_for(on.cohort.unwrap());
-            queue_once(
-                match protected {
-                    true => &mut queue.protected,
-                    false => &mut queue.selected,
-                },
-                r,
-            );
+            queue_once(&mut st.queue_for(on.cohort.unwrap()).selected, r);
         } else if rtype == KRemove || rtype == KIff {
             self.rr_remove_reading(st, rtype, rflags, rnumber, rsub_reading)?;
         } else if rtype == KProtect {
@@ -488,9 +517,15 @@ impl crate::grammar_applicator::Engine<'_> {
             if queue.selected.is_empty() {
                 return Ok(());
             }
-            let (stay, discarded): (ReadingList, ReadingList) = readings
-                .iter()
-                .partition(|r| queue.selected.contains(r) || queue.protected.contains(r));
+            let mut stay = ReadingList::new();
+            let mut discarded = ReadingList::new();
+            for &r in &readings {
+                if queue.selected.contains(&r) || self.rr_is_protected(r, rsub_reading) {
+                    stay.push(r);
+                } else {
+                    discarded.push(r);
+                }
+            }
             if discarded.is_empty() {
                 return Ok(());
             }
@@ -503,20 +538,26 @@ impl crate::grammar_applicator::Engine<'_> {
             readings = stay;
             discarded
         } else {
+            let mut allowed_removed = ReadingList::new();
+            for r in queue.removed {
+                if !self.rr_is_protected(r, rsub_reading) {
+                    allowed_removed.push(r);
+                }
+            }
             let may_empty =
                 (self.cfg.r#unsafe && !rflags.intersects(RF_SAFE)) || rflags.intersects(RF_UNSAFE);
             if rtype == KSelect
-                || queue.removed.is_empty()
-                || (queue.removed.len() == readings.len() && !may_empty)
+                || allowed_removed.is_empty()
+                || (allowed_removed.len() == readings.len() && !may_empty)
             {
                 return Ok(());
             }
-            for r in queue.removed.iter().rev() {
+            for r in allowed_removed.iter().rev() {
                 if let Some(at) = readings.iter().position(|left| left == r) {
                     readings.swap_remove(at);
                 }
             }
-            queue.removed
+            allowed_removed
         };
 
         for r in &discarded {
