@@ -249,42 +249,44 @@ impl crate::grammar_applicator::Engine<'_> {
     }
 
     // [spec:cg3:req:robustness.cross-window-actions]
-    /// K_DELIMIT: split the apply-to cohort's own window after that cohort.
+    // [spec:cg3:req:robustness.attached-cohort-rules]
+    /// K_DELIMIT: split each matched apply-to cohort's own window after that
+    /// cohort, in first-match order.
     ///
-    /// DIVERGENCE: the C++ splits the current window at the cohort's position
-    /// whichever window the cohort is in, and splits after a `>>>` — leaving
-    /// an empty window and moving every cohort to a new one, where the same
-    /// rule fires again without end. The port splits the cohort's own window,
-    /// and does nothing for a `>>>` or a cohort that is not where its position
-    /// says (removed, enclosed).
+    /// DIVERGENCE: the C++ splits the current window at the last matched
+    /// reading's cohort position whichever window the cohort is in, and splits
+    /// after a `>>>` — leaving an empty window and moving every cohort to a
+    /// new one, where the same rule fires again without end. The port splits
+    /// each affected cohort's own window, and does nothing for a `>>>` or a
+    /// cohort that is not where its position says (removed, enclosed).
     fn rr_delimit(&mut self, st: &mut RRState) -> Result<(), crate::error::RunError> {
-        #[expect(
-            clippy::unwrap_used,
-            reason = "an action runs under the frame run_single_rule_body pushes, whose target cohort it sets, and get_apply_to prefers attach_to only when attach_to's cohort is set"
-        )]
-        let cohort = self.get_apply_to().cohort.unwrap();
-        let Some(win) = self.rr_removable_window(cohort) else {
-            return Ok(());
-        };
-        let ln = self.doc.store.cohorts.get(cohort.0).local_number;
-        if (self.doc.store.single_windows.get(win.0).cohorts.len() as u32) > ln + 1 {
-            self.delimit_at(win, cohort)?;
-            st.delimited = true;
-            st.readings_changed = true;
+        let targets = std::mem::take(&mut st.cohort_targets);
+        for cohort in targets {
+            let Some(win) = self.rr_removable_window(cohort) else {
+                continue;
+            };
+            let ln = self.doc.store.cohorts.get(cohort.0).local_number;
+            if (self.doc.store.single_windows.get(win.0).cohorts.len() as u32) > ln + 1 {
+                self.delimit_at(win, cohort)?;
+                st.delimited = true;
+                st.readings_changed = true;
+            }
         }
         Ok(())
     }
 
     // [spec:cg3:req:robustness.cross-window-actions]
     // [spec:cg3:req:robustness.enclosures]
-    /// K_REMCOHORT: remove (or, `IGNORED`, ignore) the apply-to cohort's
-    /// subtree in that cohort's own window, re-add `<<<` to the window's new
-    /// last cohort, and request a cohort-loop reset.
+    // [spec:cg3:req:robustness.attached-cohort-rules]
+    /// K_REMCOHORT: remove (or, `IGNORED`, ignore) each matched apply-to
+    /// cohort's subtree in that cohort's own window, re-add `<<<` to the
+    /// window's new last cohort, and request a cohort-loop reset.
     ///
-    /// DIVERGENCE: the C++ collects, removes and renumbers in the current
-    /// window whichever window the cohort is in, and removes a `>>>` or an
-    /// enclosed cohort at a stale position. The port acts on the cohort's own
-    /// window and does nothing for a cohort it cannot take out of it
+    /// DIVERGENCE: the C++ acts only on the last matched reading's cohort,
+    /// collects/removes/renumbers in the current window whichever window the
+    /// cohort is in, and removes a `>>>` or an enclosed cohort at a stale
+    /// position. The port acts on each distinct affected cohort in its own
+    /// window and skips any cohort it cannot take out of it
     /// ([`Self::rr_removable_window`]).
     fn rr_remcohort(
         &mut self,
@@ -293,51 +295,53 @@ impl crate::grammar_applicator::Engine<'_> {
         rflags: crate::rule::RuleFlags,
         rnumber: u32,
     ) -> Result<(), crate::error::RunError> {
-        #[expect(
-            clippy::unwrap_used,
-            reason = "an action runs under the frame run_single_rule_body pushes, whose target cohort it sets, and get_apply_to prefers attach_to only when attach_to's cohort is set"
-        )]
-        let apply = self.get_apply_to().cohort.unwrap();
-        let Some(win) = self.rr_removable_window(apply) else {
-            return Ok(());
-        };
-        if rflags.intersects(RF_IGNORED) {
-            let childset1 = self.grammar.rule_by_number.get(rule.0).childset1.get();
-            let mut cohorts = CohortSet::new();
-            self.rr_collect_subtree(win, &mut cohorts, apply, childset1)?;
-            for c in cohorts.iter_rev().copied().collect::<Vec<_>>() {
-                if self.rr_removable_window(c).is_some() {
-                    self.rr_ignore_cohort(rnumber, c);
+        let targets = std::mem::take(&mut st.cohort_targets);
+        let mut changed = false;
+        for apply in targets {
+            let Some(win) = self.rr_removable_window(apply) else {
+                continue;
+            };
+            if rflags.intersects(RF_IGNORED) {
+                let childset1 = self.grammar.rule_by_number.get(rule.0).childset1.get();
+                let mut cohorts = CohortSet::new();
+                self.rr_collect_subtree(win, &mut cohorts, apply, childset1)?;
+                for c in cohorts.iter_rev().copied().collect::<Vec<_>>() {
+                    if self.rr_removable_window(c).is_some() {
+                        self.rr_ignore_cohort(rnumber, c);
+                    }
                 }
+                self.rr_reindex(win);
+                self.reflow_dependency_window(0);
+            } else {
+                self.rr_rem_cohort(st, rnumber, apply);
             }
-            self.rr_reindex(win);
-            self.reflow_dependency_window(0);
-        } else {
-            self.rr_rem_cohort(st, rnumber, apply);
+            // If we removed the last cohort, add <<< to the new last cohort.
+            let apply_front = self.doc.store.cohorts.get(apply.0).readings[0];
+            let has_endtag = {
+                let r = self.doc.store.readings.get(apply_front.0);
+                r.tags.find(self.cfg.endtag.get()) != r.tags.end()
+            };
+            if has_endtag && self.rr_in_stream(win) {
+                #[expect(
+                    clippy::unwrap_used,
+                    reason = "a window in the stream keeps its >>> cohort (robustness.enclosures), so its cohort list is never empty"
+                )]
+                let back = *self
+                    .doc
+                    .store
+                    .single_windows
+                    .get(win.0)
+                    .cohorts
+                    .last()
+                    .unwrap();
+                self.rr_move_endtag(st, rnumber, None, back)?;
+            }
+            changed = true;
         }
-        // If we removed the last cohort, add <<< to the new last cohort.
-        let apply_front = self.doc.store.cohorts.get(apply.0).readings[0];
-        let has_endtag = {
-            let r = self.doc.store.readings.get(apply_front.0);
-            r.tags.find(self.cfg.endtag.get()) != r.tags.end()
-        };
-        if has_endtag && self.rr_in_stream(win) {
-            #[expect(
-                clippy::unwrap_used,
-                reason = "a window in the stream keeps its >>> cohort (robustness.enclosures), so its cohort list is never empty"
-            )]
-            let back = *self
-                .doc
-                .store
-                .single_windows
-                .get(win.0)
-                .cohorts
-                .last()
-                .unwrap();
-            self.rr_move_endtag(st, rnumber, None, back)?;
+        if changed {
+            st.readings_changed = true;
+            self.scratch.reset_cohorts_for_loop = true;
         }
-        st.readings_changed = true;
-        self.scratch.reset_cohorts_for_loop = true;
         Ok(())
     }
 
@@ -659,12 +663,27 @@ impl crate::grammar_applicator::Engine<'_> {
             KWith => {
                 self.trace(rnumber, rsub_reading);
                 self.rr_with(st, rule, rflags)?;
-                self.scratch.finish_reading_loop = false;
             }
-            _ if rtype != KRemcohort => {
+            KDelimit => {
+                self.trace(rnumber, rsub_reading);
+                #[expect(
+                    clippy::unwrap_used,
+                    reason = "an action runs under the frame run_single_rule_body pushes, whose target cohort it sets, and get_apply_to prefers attach_to only when attach_to's cohort is set"
+                )]
+                let apply = self.get_apply_to().cohort.unwrap();
+                queue_cohort_once(&mut st.cohort_targets, apply);
+            }
+            KRemcohort => {
+                #[expect(
+                    clippy::unwrap_used,
+                    reason = "an action runs under the frame run_single_rule_body pushes, whose target cohort it sets, and get_apply_to prefers attach_to only when attach_to's cohort is set"
+                )]
+                let apply = self.get_apply_to().cohort.unwrap();
+                queue_cohort_once(&mut st.cohort_targets, apply);
+            }
+            _ => {
                 self.trace(rnumber, rsub_reading);
             }
-            _ => {}
         }
         Ok(())
     }
@@ -742,6 +761,7 @@ impl crate::grammar_applicator::Engine<'_> {
         rule: RuleId,
         _rflags: crate::rule::RuleFlags,
     ) -> Result<(), crate::error::RunError> {
+        let prev_changed = st.readings_changed;
         let mut any_readings_changed = false;
         st.readings_changed = false;
         self.scratch.in_nested = true;
@@ -767,7 +787,7 @@ impl crate::grammar_applicator::Engine<'_> {
         self.scratch.current_rule = cur_was;
         st.rule = rule_was;
         self.scratch.in_nested = false;
-        st.readings_changed = any_readings_changed;
+        st.readings_changed = prev_changed || any_readings_changed;
         Ok(())
     }
 

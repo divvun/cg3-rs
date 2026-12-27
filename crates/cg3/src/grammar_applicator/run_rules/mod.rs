@@ -74,6 +74,9 @@ pub(crate) struct RRState {
     /// What SELECT, REMOVE and IFF have matched of the current target cohort, by
     /// the cohort to act on, in the order those were first matched.
     pub(crate) queues: Vec<CohortQueue>,
+    /// Distinct cohorts matched by the current target cohort for a cohort-level
+    /// rule (`REMCOHORT`, `DELIMIT`), in first-match order.
+    pub(crate) cohort_targets: Vec<CohortId>,
     pub(crate) readings_changed: bool,
     pub(crate) should_repeat: bool,
     pub(crate) should_bail: bool,
@@ -120,6 +123,12 @@ impl CohortQueue {
 fn queue_once(list: &mut ReadingList, reading: ReadingId) {
     if !list.contains(&reading) {
         list.push(reading);
+    }
+}
+
+fn queue_cohort_once(list: &mut Vec<CohortId>, cohort: CohortId) {
+    if !list.contains(&cohort) {
+        list.push(cohort);
     }
 }
 

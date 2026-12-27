@@ -5203,6 +5203,14 @@ children (
             target-impl ([spec:cg3:req:robustness.attached-cohort-rules])
         }
         deps (attached-all-readings)
+        log (
+            {
+                at 2026-12-27T01:13:46.26Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
     }
 
     {

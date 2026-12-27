@@ -393,8 +393,87 @@ impl crate::grammar_applicator::Engine<'_> {
         safe_remove && (num_active == target_len || target_len == 1)
     }
 
+    // [spec:cg3:req:robustness.attached-cohort-rules]
+    /// Whether `WITH` should run for this matched reading's apply-to cohort:
+    /// runs once per distinct live cohort in match order, skipping duplicates
+    /// and any cohort removed or ignored by an earlier `WITH` iteration.
+    fn rr_with_should_run(
+        &self,
+        ctx: &crate::grammar_applicator::RuleContext,
+        with_seen: &mut Vec<CohortId>,
+    ) -> bool {
+        let Some(ac) = ctx.attach_to.cohort.or(ctx.target.cohort) else {
+            return false;
+        };
+        if with_seen.contains(&ac) {
+            return false;
+        }
+        let live = self.doc.store.cohorts.try_get(ac.0).is_some_and(|cc| {
+            !cc.r#type.intersects(CT_REMOVED | CT_IGNORED) && cc.parent.is_some()
+        });
+        if live {
+            with_seen.push(ac);
+        }
+        live
+    }
+
+    /// Dispatch each matched reading in `reading_contexts` through
+    /// `reading_cb_dispatch`, deduplicating `WITH` by live apply-to cohort and
+    /// deferring outer cohort-loop resets across `WITH`'s cohorts. Returns
+    /// `(cohortset, deferred_reset, finish_cohort_loop)`.
+    #[expect(
+        clippy::unwrap_used,
+        reason = "the reading loop saves a frame to reading_contexts only after setting its target.subreading, and run_single_rule_body pushes this cohort's frame onto context_stack"
+    )]
+    fn rr_dispatch_matched_readings(
+        &mut self,
+        current: SwId,
+        cohort: CohortId,
+        mut cohortset: crate::grammar_applicator::CsRef,
+        reading_contexts: Vec<crate::grammar_applicator::RuleContext>,
+        st: &mut RRState,
+    ) -> Result<(crate::grammar_applicator::CsRef, bool, bool), crate::error::RunError> {
+        let (rnumber, rtype0) = {
+            let r = self.grammar.rule_by_number.get(st.rule.0);
+            (r.number, r.r#type)
+        };
+        let mut with_seen: Vec<CohortId> = Vec::new();
+        let mut deferred_reset = false;
+        for ctx in reading_contexts.into_iter() {
+            let sr = ctx.target.subreading.unwrap();
+            let mt = self.scratch.matched_target.contains(&sr);
+            let mtst = self.scratch.matched_tests.contains(&sr);
+            if !mt || (!mtst && rtype0 != KIff) {
+                continue;
+            }
+            if rtype0 == KWith && !self.rr_with_should_run(&ctx, &mut with_seen) {
+                continue;
+            }
+            *self.scratch.context_stack.last_mut().unwrap() = ctx;
+            self.scratch.reset_cohorts_for_loop = false;
+            self.reading_cb_dispatch(st)?;
+            if !self.scratch.finish_cohort_loop {
+                return Ok((cohortset, deferred_reset, false));
+            }
+            if self.scratch.reset_cohorts_for_loop {
+                if rtype0 == KWith {
+                    deferred_reset = true;
+                    self.scratch.reset_cohorts_for_loop = false;
+                    continue;
+                }
+                cohortset = self.rr_reset_cohorts(current, rnumber, cohort);
+                break;
+            }
+            if !self.scratch.finish_reading_loop {
+                break;
+            }
+        }
+        Ok((cohortset, deferred_reset, true))
+    }
+
     // [spec:cg3:req:robustness.attachments]
     // [spec:cg3:req:robustness.attached-all-readings]
+    // [spec:cg3:req:robustness.attached-cohort-rules]
     /// The body of [`Self::run_single_rule`] (everything inside the `popper`
     /// scope guard). Split out so the guard's `cohortsets`/`rocits` pop runs on
     /// every early-return path. See [`Self::run_single_rule`] for the markers.
@@ -492,8 +571,9 @@ impl crate::grammar_applicator::Engine<'_> {
             if self.rr_skip_by_reading_count(cohort, r#type, rflags, rhas_attach_to) {
                 continue;
             }
-            // Delimit at final cohort.
+            // Delimit at final cohort (only when the rule cannot attach earlier).
             if r#type == KDelimit
+                && !rhas_attach_to
                 && c == (self.doc.store.single_windows.get(current.0).cohorts.len() as u32) - 1
             {
                 continue;
@@ -930,42 +1010,20 @@ impl crate::grammar_applicator::Engine<'_> {
                 continue;
             }
 
-            // Dispatch each matched reading.
-            for ctx in reading_contexts.into_iter() {
-                let (mt, mtst) = {
-                    #[expect(
-                        clippy::unwrap_used,
-                        reason = "the reading loop above saves a frame to reading_contexts only after setting its target.subreading"
-                    )]
-                    let sr = ctx.target.subreading.unwrap();
-                    (
-                        self.scratch.matched_target.contains(&sr),
-                        self.scratch.matched_tests.contains(&sr),
-                    )
-                };
-                if !mt {
-                    continue;
-                }
-                if !mtst && rtype0 != KIff {
-                    continue;
-                }
-                *self.scratch.context_stack.last_mut().unwrap() = ctx;
-                self.scratch.reset_cohorts_for_loop = false;
-                self.reading_cb_dispatch(st)?;
-                if !self.scratch.finish_cohort_loop {
-                    self.scratch.context_stack.pop();
-                    return Ok(anything_changed);
-                }
-                if self.scratch.reset_cohorts_for_loop {
-                    cohortset = self.rr_reset_cohorts(current, rnumber, cohort);
-                    break;
-                }
-                if !self.scratch.finish_reading_loop {
-                    break;
-                }
+            let (next_cs, deferred_reset, keep_going) = self.rr_dispatch_matched_readings(
+                current,
+                cohort,
+                cohortset,
+                reading_contexts,
+                st,
+            )?;
+            cohortset = next_cs;
+            if !keep_going {
+                self.scratch.context_stack.pop();
+                return Ok(anything_changed);
             }
 
-            self.scratch.reset_cohorts_for_loop = false;
+            self.scratch.reset_cohorts_for_loop = deferred_reset;
             self.cohort_cb_dispatch(st)?;
             if !self.scratch.finish_cohort_loop {
                 self.scratch.context_stack.pop();

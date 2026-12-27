@@ -98,8 +98,8 @@ fn attaching_rules_run_when_every_target_reading_matches() -> Result<(), String>
 
 /// Build a single window from `cohorts` (each cohort is its readings' tag
 /// slices), run `grammar`'s rules directly via `run_rules_on_single_window`,
-/// and print the traced window.
-fn traced_window(grammar: &str, cohorts: &[&[&[&str]]]) -> String {
+/// and return the traced text of every window left in the stream.
+fn traced_windows(grammar: &str, cohorts: &[&[&[&str]]]) -> Vec<String> {
     use cg3::grammar_applicator::GrammarApplicator;
     use cg3::tag::TagType;
     use cg3::textual_parser::TextualParser;
@@ -163,13 +163,27 @@ fn traced_window(grammar: &str, cohorts: &[&[&[&str]]]) -> String {
     let mut all = cg3::interval_vector::Uint32IntervalVector::new();
     for r in 0..rules {
         if engine.grammar.rule_by_number.try_get(r).is_some() {
-            all.insert(r as u32);
+            all.insert(r);
         }
     }
     engine.run_rules_on_single_window(sw, &all).expect("run");
-    let mut out = Vec::new();
-    engine.print_single_window(sw, &mut out, false, true);
-    String::from_utf8(out).expect("utf8")
+    let mut wins: Vec<_> = engine.doc.stream.previous.clone();
+    if let Some(cur) = engine.doc.stream.current {
+        wins.push(cur);
+    }
+    wins.extend(engine.doc.stream.next.iter().copied());
+    wins.into_iter()
+        .map(|w| {
+            let mut out = Vec::new();
+            engine.print_single_window(w, &mut out, false, true);
+            String::from_utf8(out).expect("utf8")
+        })
+        .collect()
+}
+
+/// Convenience wrapper for single-window tests over [`traced_windows`].
+fn traced_window(grammar: &str, cohorts: &[&[&[&str]]]) -> String {
+    traced_windows(grammar, cohorts).join("")
 }
 
 /// PROTECT blocks removal and modification both directly and through attaching
@@ -220,4 +234,111 @@ fn protect_is_honored_directly_and_through_attachments() -> Result<(), String> {
         Ok(())
     }
     protected_kept(applied())
+}
+
+/// REMCOHORT, DELIMIT and WITH act once on every distinct cohort their matched
+/// readings attach to (not only the last for REMCOHORT/DELIMIT or the first for
+/// WITH), and an attaching DELIMIT runs even from the window's final cohort.
+// [spec:cg3:req:robustness.attached-cohort-rules/test]
+#[test]
+fn remcohort_delimit_with_act_on_all_attached() -> Result<(), String> {
+    fn applied() -> [Vec<String>; 7] {
+        let four: &[&[&[&str]]] = &[&[&["t1"], &["t2"]], &[&["t1"]], &[&["t2"]], &[&["z"]]];
+        let rev: &[&[&[&str]]] = &[&[&["t2"], &["t1"]], &[&["t1"]], &[&["t2"]], &[&["z"]]];
+        let dup: &[&[&[&str]]] = &[&[&["n"], &["n", "s"]], &[&["x"]]];
+        let last_delimit: &[&[&[&str]]] = &[&[&["x"]], &[&["n"]]];
+        [
+            traced_windows("LIST X = t1 t2 ; REMCOHORT $$X (1*A $$X) ;", four),
+            traced_windows("LIST X = t1 t2 ; DELIMIT $$X (1*A $$X) ;", four),
+            traced_windows("LIST X = t1 t2 ; DELIMIT $$X (1*A $$X) ;", rev),
+            traced_windows("DELIMIT (n) (-1A (x)) ;", last_delimit),
+            traced_windows(
+                "LIST X = t1 t2 ; WITH $$X (1*A $$X) { ADD (hit) (*) ; } ;",
+                four,
+            ),
+            traced_windows("WITH (n) (1A (x)) { COPY (dup) (*) ; } ;", dup),
+            traced_windows(
+                "LIST X = t1 t2 ; WITH $$X (1*A $$X) { REMCOHORT (*) ; } ;",
+                four,
+            ),
+        ]
+    }
+    fn acted_on_every_cohort(outputs: [Vec<String>; 7]) -> Result<(), String> {
+        let [
+            rem,
+            delim_fwd,
+            delim_rev,
+            delim_last,
+            with_add,
+            with_dup,
+            with_rem,
+        ] = outputs;
+        let rem_want = vec![
+            "\"<a>\"\n\t\"a\" t1\n\t\"a\" t2\n; \"<b>\"\n;\t\"b\" t1 REMCOHORT:1\n; \"<c>\"\n;\t\"c\" t2 REMCOHORT:1\n\"<d>\"\n\t\"d\" z\n"
+                .to_string(),
+        ];
+        if rem != rem_want {
+            return Err(format!(
+                "REMCOHORT produced:\n{rem:?}\nexpected:\n{rem_want:?}"
+            ));
+        }
+        let delim_fwd_want = vec![
+            "\"<a>\"\n\t\"a\" t1\n\t\"a\" t2\n\"<b>\"\n\t\"b\" t1 DELIMIT:1\n".to_string(),
+            "\"<c>\"\n\t\"c\" t2 DELIMIT:1\n".to_string(),
+            "\"<d>\"\n\t\"d\" z\n".to_string(),
+        ];
+        if delim_fwd != delim_fwd_want {
+            return Err(format!(
+                "DELIMIT (forward) produced:\n{delim_fwd:?}\nexpected:\n{delim_fwd_want:?}"
+            ));
+        }
+        let delim_rev_want = vec![
+            "\"<a>\"\n\t\"a\" t2\n\t\"a\" t1\n\"<b>\"\n\t\"b\" t1 DELIMIT:1\n".to_string(),
+            "\"<c>\"\n\t\"c\" t2 DELIMIT:1\n".to_string(),
+            "\"<d>\"\n\t\"d\" z\n".to_string(),
+        ];
+        if delim_rev != delim_rev_want {
+            return Err(format!(
+                "DELIMIT (reverse) produced:\n{delim_rev:?}\nexpected:\n{delim_rev_want:?}"
+            ));
+        }
+        let delim_last_want = vec![
+            "\"<a>\"\n\t\"a\" x DELIMIT:1\n".to_string(),
+            "\"<b>\"\n\t\"b\" n\n".to_string(),
+        ];
+        if delim_last != delim_last_want {
+            return Err(format!(
+                "DELIMIT (from last cohort) produced:\n{delim_last:?}\nexpected:\n{delim_last_want:?}"
+            ));
+        }
+        let with_add_want = vec![
+            "\"<a>\"\n\t\"a\" t1\n\t\"a\" t2\n\"<b>\"\n\t\"b\" t1 hit WITH:1 ADD:1\n\"<c>\"\n\t\"c\" t2 hit WITH:1 ADD:1\n\"<d>\"\n\t\"d\" z\n"
+                .to_string(),
+        ];
+        if with_add != with_add_want {
+            return Err(format!(
+                "WITH ADD produced:\n{with_add:?}\nexpected:\n{with_add_want:?}"
+            ));
+        }
+        let with_dup_want = vec![
+            "\"<a>\"\n\t\"a\" n\n\t\"a\" n s\n\"<b>\"\n\t\"b\" x WITH:1\n\t\"b\" x dup WITH:1 COPY:1 COPY:1\n"
+                .to_string(),
+        ];
+        if with_dup != with_dup_want {
+            return Err(format!(
+                "WITH dedup produced:\n{with_dup:?}\nexpected:\n{with_dup_want:?}"
+            ));
+        }
+        let with_rem_want = vec![
+            "\"<a>\"\n\t\"a\" t1\n\t\"a\" t2\n; \"<b>\"\n;\t\"b\" t1 WITH:1 REMCOHORT:1\n; \"<c>\"\n;\t\"c\" t2 WITH:1 REMCOHORT:1\n\"<d>\"\n\t\"d\" z\n"
+                .to_string(),
+        ];
+        if with_rem != with_rem_want {
+            return Err(format!(
+                "WITH REMCOHORT produced:\n{with_rem:?}\nexpected:\n{with_rem_want:?}"
+            ));
+        }
+        Ok(())
+    }
+    acted_on_every_cohort(applied())
 }

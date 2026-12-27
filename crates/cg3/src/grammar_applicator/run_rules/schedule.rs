@@ -44,6 +44,7 @@ impl crate::grammar_applicator::Engine<'_> {
             rule: RuleId(0),
             iter_val: 0,
             queues: Vec::new(),
+            cohort_targets: Vec::new(),
             readings_changed: false,
             should_repeat: false,
             should_bail: false,
