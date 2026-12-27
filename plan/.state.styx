@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-27T01:19:18.997222Z
+last_sync_at 2026-12-27T01:22:01.204814Z
 
 rule_versions (
     {id cg3:def:grammar-applicator-match-set.memo-key, version 0}
@@ -522,6 +522,13 @@ impl_evidence (
         {impl_name target-impl, rule cg3:req:main.cmdargs-no-paths}
     ), rule_versions_seen (
         {id cg3:req:main.cmdargs-no-paths, version 0}
+    )}
+    {id dep-onward-unif, covered_rules (
+        cg3:req:robustness.dep-onward-unif
+    ), covered_claims (
+        {impl_name target-impl, rule cg3:req:robustness.dep-onward-unif}
+    ), rule_versions_seen (
+        {id cg3:req:robustness.dep-onward-unif, version 0}
     )}
     {id errors-idiomatic.cli, covered_rules (
         cg3:req:errors.exit-codes-at-cli

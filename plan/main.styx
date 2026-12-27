@@ -5238,5 +5238,13 @@ children (
         implements {
             target-impl ([spec:cg3:req:robustness.dep-onward-unif])
         }
+        log (
+            {
+                at 2026-12-27T01:20:57.394924Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
     }
 )

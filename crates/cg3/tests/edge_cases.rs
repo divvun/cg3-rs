@@ -401,3 +401,67 @@ fn multiple_attach_tests_keep_authored_order() -> Result<(), String> {
     }
     last_authored_attach_wins(applied())
 }
+
+/// When SETPARENT/SETCHILD rejects a candidate (loop or failed dep_tests) and
+/// scans onward, unification bindings from the rejected candidate are restored
+/// so they do not constrain later candidates (the Greenlandic SETPARENT:M0561
+/// "maani" bug).
+// [spec:cg3:req:robustness.dep-onward-unif/test]
+#[test]
+fn dep_onward_scan_restores_unification_state() -> Result<(), String> {
+    fn applied() -> [String; 2] {
+        // Mirrors Greenlandic SETPARENT:M0561:
+        // <a> is @i-ADVL>; <b> (Abl Sg) -> <d> (Lok Sg) -> <a> forms a loop,
+        // so onward scan after rejecting <b> must unbind $$K so <c> (Ins Pl)
+        // matches rather than being skipped for not having Abl.
+        let loop_case: &[&[&[&str]]] = &[
+            &[&["adv"]],
+            &[&["head", "abl", "sg"]],
+            &[&["head", "ins", "pl"]],
+            &[&["head", "lok", "sg"]],
+            &[&["end", "nom"]],
+        ];
+        let loop_grammar = "\
+            LIST K = abl ins lok ;\n\
+            LIST N = sg pl ;\n\
+            SETPARENT (lok) TO (-3 (adv)) ;\n\
+            SETPARENT (abl) TO (2 (lok)) ;\n\
+            SETPARENT (adv) TO (*1CA (head) + $$K + $$N LINK 1 (*) - $$K - $$N) ;\n";
+
+        // Second case: rejected candidate binds $$K=abl, then next candidate
+        // <c> (lok sg) matches the *1CA target set and fails its LINK because
+        // <d> shares `sg`, stopping the *1 scan rather than skipping past <c>
+        // to <e> (abl sg) — the exact shape of the 3 Greenlandic "maani" sentences.
+        let maani_shape: &[&[&[&str]]] = &[
+            &[&["adv"]],
+            &[&["head", "abl", "sg"]],
+            &[&["head", "lok", "sg"]],
+            &[&["other", "abs", "sg"]],
+            &[&["head", "abl", "sg"]],
+            &[&["end", "nom"]],
+        ];
+        let maani_grammar = "\
+            LIST K = abl lok abs ;\n\
+            LIST N = sg pl ;\n\
+            SETPARENT (abl) TO (-1 (adv)) ;\n\
+            SETPARENT (adv) IF (NOT p (*)) TO (*1CA (head) + $$K + $$N LINK 1 (*) - $$K - $$N) ;\n";
+        [
+            traced_window(loop_grammar, loop_case),
+            traced_window(maani_grammar, maani_shape),
+        ]
+    }
+    fn matches_cpp_unification_restore([loop_out, maani_out]: [String; 2]) -> Result<(), String> {
+        if !loop_out.contains("\"a\" adv #1->3 SETPARENT:5") {
+            return Err(format!(
+                "expected <a> to attach to <c> (#1->3):\n{loop_out}"
+            ));
+        }
+        if maani_out.contains("SETPARENT:4") {
+            return Err(format!(
+                "expected *1CA scan to stop at <c> (lok sg) rather than reaching <e> (abl sg):\n{maani_out}"
+            ));
+        }
+        Ok(())
+    }
+    matches_cpp_unification_restore(applied())
+}

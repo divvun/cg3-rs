@@ -1612,6 +1612,44 @@ impl crate::grammar_applicator::Engine<'_> {
         Ok(())
     }
 
+    // [spec:cg3:req:robustness.dep-onward-unif]
+    /// Snapshot the active context frame's unification maps (`unif_tags`,
+    /// `unif_sets`) before trying a dependency/relation `dep_target` candidate.
+    fn rr_snapshot_unif(
+        &self,
+    ) -> (
+        Option<(usize, crate::grammar_applicator::UnifTags)>,
+        Option<(usize, crate::grammar_applicator::UnifSets)>,
+    ) {
+        let Some(f) = self.scratch.context_stack.last() else {
+            return (None, None);
+        };
+        let ut = f
+            .unif_tags
+            .map(|i| (i, self.scratch.unif_tags_store[i].clone()));
+        let us = f
+            .unif_sets
+            .map(|i| (i, self.scratch.unif_sets_store[i].clone()));
+        (ut, us)
+    }
+
+    // [spec:cg3:req:robustness.dep-onward-unif]
+    /// Restore the unification maps snapshotted before a rejected dependency
+    /// candidate so its bindings do not leak into the onward scan.
+    fn rr_restore_unif(
+        &mut self,
+        ut: Option<(usize, crate::grammar_applicator::UnifTags)>,
+        us: Option<(usize, crate::grammar_applicator::UnifSets)>,
+    ) {
+        if let Some((i, tags)) = ut {
+            self.scratch.unif_tags_store[i] = tags;
+        }
+        if let Some((i, sets)) = us {
+            self.scratch.unif_sets_store[i] = sets;
+        }
+    }
+
+    // [spec:cg3:req:robustness.dep-onward-unif]
     /// K_SETPARENT/K_SETCHILD and the ADD/SET/REM RELATION(S) family: locate the
     /// attach target via `rule.dep_target` (+ `dep_tests`), then apply the
     /// dependency attach or relation edit, iterating onward on loop/cross failures.
@@ -1649,6 +1687,7 @@ impl crate::grammar_applicator::Engine<'_> {
         let mut dep_ref = TestRef::new(dep_target);
 
         loop {
+            let (utags, usets) = self.rr_snapshot_unif();
             let target = self
                 .scratch
                 .context_stack
@@ -1735,6 +1774,7 @@ impl crate::grammar_applicator::Engine<'_> {
                 seen_targets.push(attach_gn);
                 let at = self.scratch.context_stack.last().unwrap().attach_to.clone();
                 self.scratch.context_stack.last_mut().unwrap().target = at;
+                self.rr_restore_unif(utags, usets);
                 let off = dep_ref.offset(&self.grammar.contexts_arena);
                 if off != 0 {
                     dep_ref = dep_ref
